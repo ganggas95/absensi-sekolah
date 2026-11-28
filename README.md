@@ -50,6 +50,18 @@ Jalankan `alembic upgrade head` setelah membuat migration baru.
 KBM. Untuk pencatatan KBM, status menjadi terlambat hanya setelah lebih dari
 10 menit sejak `start_time` jadwal yang dipilih.
 
+### Face attendance (verifikasi wajah)
+
+Admin dapat merekam template wajah siswa langsung dari stream kamera dan guru
+dapat mencatat kehadiran KBM lewat verifikasi wajah (OpenCV SFace + YuNet) atau absensi wajah grup. Kamera juga
+menampilkan panduan framing/kualitas wajah secara realtime (MediaPipe, on-device).
+Database memakai image
+`pgvector/pgvector:pg16`; migrasi `0010_student_faces` membuat ekstensi
+`vector` 128-d. Image backend mengunduh model SFace/YuNet saat build agar container
+tidak membutuhkan internet saat runtime. Konfigurasi, kalibrasi threshold,
+kebijakan privasi, dan troubleshooting ada di
+[`docs/face-attendance.md`](docs/face-attendance.md).
+
 ## Menjalankan lokal
 
 Backend dijalankan dari `apps/backend` setelah PostgreSQL tersedia:
@@ -57,6 +69,37 @@ Backend dijalankan dari `apps/backend` setelah PostgreSQL tersedia:
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload
+```
+
+Mesin verifikasi wajah membutuhkan OpenCV dan model SFace/YuNet:
+
+```bash
+pip install -r requirements-face.txt
+FACE_MODEL_ROOT=~/.local/share/absensi/models python scripts/download_face_models.py
+```
+
+Tanpa dependensi tersebut backend tetap berjalan; endpoint wajah mengembalikan
+503 dan `/health/face` melaporkan `unavailable`. Tes backend memakai engine stub.
+
+### Jupyter notebook
+
+Untuk analisis model dan matching (tidak perlu install dependensi face di host):
+
+```bash
+export JUPYTER_TOKEN="token-rahasia-anda"
+docker compose --profile notebook up -d --build jupyter
+# buka http://127.0.0.1:8888/lab?token=<JUPYTER_TOKEN>
+```
+
+Notebook ada di `apps/backend/notebooks/face_attendance_testing.ipynb`; lihat
+`apps/backend/notebooks/README.md`. Service ini memakai image backend yang sama,
+jadi model SFace/YuNet di `/models/sface` tersedia.
+
+Frontend membutuhkan aset detektor wajah untuk panduan kamera realtime. Jalankan
+sekali dari `apps/frontend` (Docker/CI melakukannya otomatis):
+
+```bash
+npm run face:assets
 ```
 
 Format kode backend dengan Black (jalankan dari `apps/backend`):

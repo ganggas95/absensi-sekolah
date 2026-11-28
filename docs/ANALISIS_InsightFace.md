@@ -1,3 +1,5 @@
+> **Catatan historis:** dokumen ini menganalisis implementasi InsightFace yang lama. Implementasi produksi sekarang memakai **OpenCV SFace + YuNet** (128-d); lihat `docs/face-attendance.md`.
+
 # Analisis Implementasi Face Recognition (InsightFace)
 **Repo:** `ganggas95/face-recognation-attendance-backend` (branch `main`, commit `6c28c4f "first init"`)
 **Fokus:** jalur *face recognition* berbasis InsightFace — enrollment embedding & verifikasi kehadiran

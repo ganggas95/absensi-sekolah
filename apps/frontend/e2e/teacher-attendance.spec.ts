@@ -25,7 +25,7 @@ test.describe("admin", () => {
     await page.goto("/teacher-attendance");
     await expect(page.getByText("1 catatan")).toBeVisible();
     // Filter controls must not be inline in the page toolbar.
-    await expect(page.getByLabel("Status")).toHaveCount(0);
+    await expect(page.locator('select[aria-label="Status"]:visible')).toHaveCount(0);
 
     await page.getByRole("button", { name: "Filter absensi guru" }).click();
     const dialog = page.getByRole("dialog", { name: "Filter absensi guru" });

@@ -15,6 +15,7 @@ import {
     LayoutDashboard,
     LogOut,
     Menu,
+    ScanFace,
     Settings,
     UserCheck,
     Users,
@@ -37,6 +38,7 @@ const adminNav: NavEntry[] = [
             {label: "Mata Pelajaran", href: "/management/subjects", icon: BookOpen},
             {label: "Rombel", href: "/management/rombels", icon: Database},
             {label: "Siswa", href: "/management/students", icon: GraduationCap},
+            {label: "Tes Wajah", href: "/management/face-testing", icon: ScanFace},
         ]
     },
     {

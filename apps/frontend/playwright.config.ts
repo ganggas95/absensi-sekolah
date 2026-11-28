@@ -20,7 +20,16 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: {
+          // Deterministic camera stream for the face verification UI tests.
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+          ],
+        },
+      },
     },
   ],
   webServer: {
@@ -31,6 +40,8 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_API_URL: "http://127.0.0.1:18001/api/v1",
       NEXT_TELEMETRY_DISABLED: "1",
+      // Deterministic framing guidance during E2E; ignored by production builds.
+      NEXT_PUBLIC_FACE_GUIDANCE_STUB: "1",
     },
   },
 });

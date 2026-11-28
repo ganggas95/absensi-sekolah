@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: absensi_e2e
       POSTGRES_USER: e2e
@@ -12,10 +12,17 @@ services:
       retries: 30
 
   backend:
-    build: ./apps/backend
+    build:
+      context: ./apps/backend
+      args:
+        INSTALL_FACE_DEPS: "0"
+        FACE_MODEL_PREFETCH: "0"
     environment:
       DATABASE_URL: postgresql+psycopg://e2e:e2e-only@db:5432/absensi_e2e
       E2E_TEST_MODE: "1"
+      FACE_ENGINE: stub
+      FACE_ENABLED: "1"
+      FACE_WARMUP_ON_STARTUP: "0"
       REQUIRE_SCHOOL_NETWORK: "false"
       JWT_SECRET_KEY: e2e-only-secret-not-for-production
       CORS_ORIGINS: http://127.0.0.1:3100

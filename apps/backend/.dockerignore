@@ -8,3 +8,5 @@ htmlcov/
 .env
 .env.*
 !.env.example
+notebooks/samples/
+notebooks/.ipynb_checkpoints/

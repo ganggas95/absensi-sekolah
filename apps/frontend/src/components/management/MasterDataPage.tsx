@@ -2,6 +2,7 @@ import {FormEvent, useDeferredValue, useEffect, useState} from "react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {Plus, Search, SlidersHorizontal} from "lucide-react";
 import AdminLayout from "../AdminLayout";
+import FaceEnrollmentModal from "../FaceEnrollmentModal";
 import {api} from "../../services/api";
 import type {AcademicYear, Rombel, Subject, User} from "../../types";
 import MasterDataFilters, {emptyFilters, type MasterFilters} from "./MasterDataFilters";
@@ -38,6 +39,7 @@ export default function MasterDataPage({resource}: { resource: MasterDataResourc
     const [modalOpen, setModalOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [faceStudent, setFaceStudent] = useState<MasterDataRow | null>(null);
     const [search, setSearch] = useState("");
     const deferredSearch = useDeferredValue(search);
     const [searchQuery, setSearchQuery] = useState("");
@@ -217,7 +219,8 @@ export default function MasterDataPage({resource}: { resource: MasterDataResourc
                 </div>
                 {message && <p className={message.includes("gagal") ? "error" : "success"}>{message}</p>}
                 <MasterDataTable resource={resource} rows={rows.data?.items || []} years={years.data} onEdit={edit}
-                                 onRemove={remove}/>
+                                 onRemove={remove}
+                                 onManageFaces={resource === "students" ? (row) => setFaceStudent(row) : undefined}/>
                 {rows.isError && <div className="error" role="alert">Data gagal dimuat. Silakan coba lagi.</div>}
                 {rows.isPending && <div className="empty-state"><strong>Memuat data...</strong></div>}
                 {!rows.isPending && !rows.isError && !rows.data?.items.length &&
@@ -287,5 +290,13 @@ export default function MasterDataPage({resource}: { resource: MasterDataResourc
             onSubmit={submit}
             onChange={onFormChange}
             onPhotoChange={setPhotoFile}/>
+        {faceStudent && (
+            <FaceEnrollmentModal
+                open
+                studentId={faceStudent.id}
+                studentName={faceStudent.full_name}
+                onClose={() => setFaceStudent(null)}
+                onChanged={() => queryClient.invalidateQueries({queryKey: [resource]})}/>
+        )}
     </AdminLayout>;
 }

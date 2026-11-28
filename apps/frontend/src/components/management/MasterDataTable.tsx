@@ -1,4 +1,4 @@
-import {Ban, Pencil} from "lucide-react";
+import {Ban, Pencil, ScanFace} from "lucide-react";
 import StudentPhoto from "../StudentPhoto";
 import type {AcademicYear} from "../../types";
 import type {MasterDataResource, MasterDataRow} from "./MasterDataForm";
@@ -9,9 +9,10 @@ type Props = {
     years?: AcademicYear[];
     onEdit: (row: MasterDataRow) => void;
     onRemove: (id: string) => void;
+    onManageFaces?: (row: MasterDataRow) => void;
 };
 
-export default function MasterDataTable({resource, rows, years, onEdit, onRemove}: Props) {
+export default function MasterDataTable({resource, rows, years, onEdit, onRemove, onManageFaces}: Props) {
     return <div className="recent-table overflow-x-auto">
         <table>
             <thead><tr>{resource === "academic-years" ? <>
@@ -51,6 +52,10 @@ export default function MasterDataTable({resource, rows, years, onEdit, onRemove
                     <button className="button-with-icon" onClick={() => onEdit(row)}><Pencil size={14} aria-hidden="true"/>Edit</button>
                     {resource !== "academic-years" &&
                         <button className="button-with-icon" onClick={() => onRemove(row.id)}><Ban size={14} aria-hidden="true"/>Nonaktifkan</button>}
+                    {onManageFaces &&
+                        <button className="button-with-icon" onClick={() => onManageFaces(row)}>
+                            <ScanFace size={14} aria-hidden="true"/>Wajah {Number(row.face_count ?? 0)}
+                        </button>}
                 </td>
             </tr>)}</tbody>
         </table>

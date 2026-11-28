@@ -1,6 +1,6 @@
 import uuid
 from datetime import date as date_type, datetime, time
-from typing import Generic, Self, TypeVar
+from typing import Generic, Literal, Self, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -225,10 +225,9 @@ class ScheduleBreakCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_days_and_times(self) -> Self:
-        if (
-            any(day < 0 or day > 6 for day in self.day_of_weeks)
-            or len(self.day_of_weeks) != len(set(self.day_of_weeks))
-        ):
+        if any(day < 0 or day > 6 for day in self.day_of_weeks) or len(
+            self.day_of_weeks
+        ) != len(set(self.day_of_weeks)):
             raise ValueError("Pilih hari istirahat yang valid dan tidak berulang")
         if self.start_time >= self.end_time:
             raise ValueError("Waktu selesai harus setelah waktu mulai")
@@ -310,6 +309,7 @@ class StudentOut(StudentCreate):
     id: uuid.UUID
     id_siswa: uuid.UUID
     photo_url: str | None = None
+    face_count: int = 0
 
 
 class StudentCardPreview(BaseModel):
@@ -443,7 +443,155 @@ class DailyOut(BaseModel):
     check_out_time: datetime | None
     status: AttendanceStatus
     notes: str | None
+    recording_source: str | None = None
+    face_similarity: float | None = None
     already_recorded: bool = False
+
+
+class FaceTemplateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    student_id: uuid.UUID
+    model_name: str
+    source: str
+    quality: dict | None = None
+    created_at: datetime
+    created_by_name: str | None = None
+
+
+class FaceTemplateListOut(BaseModel):
+    student_id: uuid.UUID
+    count: int
+    max_templates: int
+    items: list[FaceTemplateOut] = Field(default_factory=list)
+
+
+class FaceEnrollResult(BaseModel):
+    filename: str
+    stored: bool
+    face_id: uuid.UUID | None = None
+    code: str | None = None
+    message: str | None = None
+
+
+class FaceEnrollOut(BaseModel):
+    student_id: uuid.UUID
+    enrolled_count: int
+    template_count: int
+    max_templates: int
+    results: list[FaceEnrollResult] = Field(default_factory=list)
+
+
+class FaceVerifyStudent(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    rombel_name: str | None = None
+
+
+class FaceVerifyOut(BaseModel):
+    matched: bool
+    reason: Literal["MATCHED", "NO_MATCH", "AMBIGUOUS", "NO_ENROLLED_FACES"]
+    message: str
+    similarity: float | None = None
+    student: FaceVerifyStudent | None = None
+    attendance: DailyOut | None = None
+    already_recorded: bool = False
+
+
+class FaceTestCandidateOut(BaseModel):
+    student: FaceVerifyStudent
+    similarity: float
+
+
+class FaceTestFaceOut(BaseModel):
+    index: int
+    bbox: list[float] | None = None
+    quality: dict | None = None
+    status: Literal["MATCHED", "AMBIGUOUS", "NO_MATCH", "LOW_QUALITY"]
+    reason: str
+    message: str
+    similarity: float | None = None
+    student: FaceVerifyStudent | None = None
+    candidates: list[FaceTestCandidateOut] = Field(default_factory=list)
+
+
+class FacePreviewOut(BaseModel):
+    primary: FaceTestFaceOut | None = None
+    faces: list[FaceTestFaceOut] = Field(default_factory=list)
+    threshold: float
+    margin: float
+    model_name: str
+    engine: str
+    width: int | None = None
+    height: int | None = None
+    processing_ms: int
+    message: str | None = None
+
+
+class FaceTestOut(BaseModel):
+    faces: list[FaceTestFaceOut] = Field(default_factory=list)
+    count: int = 0
+    matched_count: int = 0
+    candidates_count: int = 0
+    threshold: float
+    margin: float
+    model_name: str
+    engine: str
+    width: int | None = None
+    height: int | None = None
+
+
+class BulkFaceItemOut(BaseModel):
+    index: int
+    bbox: list[float] | None = None
+    quality: dict | None = None
+    status: Literal[
+        "MATCHED",
+        "AMBIGUOUS",
+        "NO_MATCH",
+        "LOW_QUALITY",
+        "DUPLICATE",
+    ]
+    reason: str
+    message: str
+    similarity: float | None = None
+    student: FaceVerifyStudent | None = None
+    already_recorded: bool = False
+
+
+class BulkFaceVerifyOut(BaseModel):
+    faces: list[BulkFaceItemOut] = Field(default_factory=list)
+    matched_count: int = 0
+    unknown_count: int = 0
+    message: str
+    width: int | None = None
+    height: int | None = None
+    processing_ms: int = 0
+
+
+class BulkFaceRecordItem(BaseModel):
+    student_id: uuid.UUID
+    similarity: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class BulkFaceRecordRequest(BaseModel):
+    session_id: uuid.UUID
+    matches: list[BulkFaceRecordItem] = Field(min_length=1)
+
+
+class BulkFaceRecordedItem(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    already_recorded: bool = False
+    attendance: DailyOut | None = None
+
+
+class BulkFaceRecordOut(BaseModel):
+    recorded: list[BulkFaceRecordedItem] = Field(default_factory=list)
+    recorded_count: int = 0
+    already_count: int = 0
+    message: str
 
 
 class StudentAttendanceStat(BaseModel):
@@ -496,7 +644,9 @@ class TeacherDashboardStatsOut(BaseModel):
     today_schedules_count: int = 0
     top_absent_students: list[StudentAttendanceStat] = Field(default_factory=list)
     top_diligent_students: list[StudentAttendanceStat] = Field(default_factory=list)
-    schedule_attendance_rates: list[ScheduleAttendanceStat] = Field(default_factory=list)
+    schedule_attendance_rates: list[ScheduleAttendanceStat] = Field(
+        default_factory=list
+    )
 
 
 class TeacherScheduleBrief(BaseModel):

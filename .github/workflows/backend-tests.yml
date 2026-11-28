@@ -1,0 +1,38 @@
+name: Backend Tests
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: absensi_e2e
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e-only
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/backend/requirements-dev.txt
+      - name: Install backend dependencies
+        working-directory: apps/backend
+        run: pip install -r requirements-dev.txt
+      - name: Run backend tests (SQLite unit tests + pgvector integration)
+        working-directory: apps/backend
+        env:
+          FACE_TEST_PG_URL: postgresql+psycopg://e2e:e2e-only@127.0.0.1:55432/absensi_e2e
+        run: python -m pytest -q

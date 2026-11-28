@@ -8,7 +8,9 @@ from sqlalchemy import (
     DateTime,
     Enum,
     Column,
+    Float,
     ForeignKey,
+    Index,
     JSON,
     String,
     Table,
@@ -18,6 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.vector import EMBEDDING_DIM, EmbeddingType
 from app.db import Base
 
 
@@ -179,6 +182,64 @@ class Student(Base):
         return self.id
 
 
+class StudentFace(Base):
+    """One enrolled face template. Only the embedding is persisted, never a photo."""
+
+    __tablename__ = "student_faces"
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id",
+            "embedding_hash",
+            name="uq_student_faces_student_hash",
+        ),
+        Index(
+            "ix_student_faces_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_with={"m": 16, "ef_construction": 64},
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    embedding: Mapped[list[float]] = mapped_column(
+        EmbeddingType(EMBEDDING_DIM), nullable=False
+    )
+    # sha256 of the normalized float32 embedding, used for exact de-duplication.
+    embedding_hash: Mapped[str] = mapped_column(String(64))
+    model_name: Mapped[str] = mapped_column(String(50), default="sface")
+    source: Mapped[str] = mapped_column(String(20), default="ADMIN_UPLOAD")
+    quality: Mapped[dict | None] = mapped_column(JSON)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class FaceAuditLog(Base):
+    """Audit trail for biometric template enrollment and removal."""
+
+    __tablename__ = "face_audit_logs"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("students.id", ondelete="SET NULL"), index=True
+    )
+    student_name: Mapped[str | None] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(20))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(100))
+    detail: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
+
+
 class AttendanceConfig(Base):
     __tablename__ = "attendance_configs"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -317,6 +378,9 @@ class DailyAttendance(Base):
         Enum(AttendanceStatus, name="attendance_status")
     )
     notes: Mapped[str | None] = mapped_column(Text)
+    # NULL for legacy/manual rows; "FACE" when recorded by face verification.
+    recording_source: Mapped[str | None] = mapped_column(String(10))
+    face_similarity: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

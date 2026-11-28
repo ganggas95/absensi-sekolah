@@ -17,3 +17,7 @@ apps/backend/uploads/
 cert/*.key
 /backups/
 .DS_Store
+
+apps/frontend/public/mediapipe/
+
+apps/backend/notebooks/samples/

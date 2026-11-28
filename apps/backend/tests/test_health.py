@@ -7,7 +7,23 @@ from app.main import app
 
 
 def test_health():
-    assert TestClient(app).get("/health").json() == {"status": "ok"}
+    assert TestClient(app).get("/health").json() == {
+        "status": "ok",
+        "app": "absensi-sekolah",
+    }
+
+
+def test_face_routes_are_registered():
+    paths = {route.path for route in app.routes}
+
+    assert {
+        "/api/v1/management/students/{student_id}/faces/enroll",
+        "/api/v1/management/students/{student_id}/faces",
+        "/api/v1/management/students/{student_id}/faces/enroll-from-photo",
+        "/api/v1/management/students/{student_id}/faces/{face_id}",
+        "/api/v1/attendance/face/verify",
+        "/health/face",
+    } <= paths
 
 
 def test_feature_routes_are_registered():

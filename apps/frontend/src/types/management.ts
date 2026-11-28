@@ -49,4 +49,5 @@ export type Student = {
   rombel_id?: string;
   parent_phone?: string;
   is_active: boolean;
+  face_count?: number;
 };

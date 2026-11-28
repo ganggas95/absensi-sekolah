@@ -18,6 +18,8 @@ Teacher Management (Manajemen Guru): Teacher profiles are linked one-to-one to a
 
 Teacher Attendance (Absensi Guru): Guru absen datang sebelum mengajar dan absen pulang setelah jam mengajar terakhir lewat aplikasi mobile, hanya pada hari guru punya jadwal KBM dan hanya dari jaringan WiFi sekolah. Admin memantau lewat halaman Absensi Guru.
 
+Face Attendance (Verifikasi Wajah): Admin merekam 1-5 template wajah per siswa langsung dari stream kamera (dengan fallback pilih foto) atau dari foto profil siswa. Saat sesi absensi KBM terbuka, guru dapat memotret satu wajah atau satu foto grup kelas; backend memakai OpenCV SFace/YuNet untuk mendeteksi wajah, mencocokkan embedding 128-d ke siswa aktif di rombel jadwal, lalu mencatat HADIR/TERLAMBAT setelah guru mengonfirmasi hasil grup. Hanya embedding yang disimpan (tidak ada foto wajah mentah); setiap pendaftaran/penghapusan template dicatat di `face_audit_logs`.
+
 Subject Management (Manajemen Mata Pelajaran): Maintain subject codes and names, then assign them to teachers.
 
 Classroom & Cohort Management (Manajemen Rombel): Grouping students by class and entry year/academic year.
@@ -200,9 +202,54 @@ CREATE TABLE daily_attendances (
     check_out_time TIMESTAMP WITH TIME ZONE,
     status VARCHAR(20) CHECK (status IN ('HADIR', 'TERLAMBAT', 'IZIN', 'SAKIT', 'ALPA')) NOT NULL,
     notes TEXT,
+    recording_source VARCHAR(10), -- NULL = manual/QR lama; 'FACE' = verifikasi wajah
+    face_similarity DOUBLE PRECISION, -- cosine similarity saat dicatat lewat wajah
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(student_id, schedule_event_id, date)
 );
+
+-- Face Templates (embedding wajah siswa; foto mentah tidak disimpan)
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE student_faces (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    embedding vector(128) NOT NULL, -- SFace 128-d, unit vector (L2)
+    embedding_hash VARCHAR(64) NOT NULL, -- sha256 embedding float32, untuk deduplikasi
+    model_name VARCHAR(50) NOT NULL DEFAULT 'sface',
+    source VARCHAR(20) NOT NULL DEFAULT 'ADMIN_UPLOAD', -- ADMIN_UPLOAD | PHOTO_IMPORT
+    quality JSON, -- det_score, bbox, pose, sharpness, brightness, ukuran gambar
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(student_id, embedding_hash)
+);
+
+CREATE INDEX ix_student_faces_student_id ON student_faces(student_id);
+CREATE INDEX ix_student_faces_embedding_hnsw ON student_faces
+    USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+
+-- Face Audit (jejak pendaftaran/penghapusan biometrik)
+CREATE TABLE face_audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID REFERENCES students(id) ON DELETE SET NULL,
+    student_name VARCHAR(100),
+    action VARCHAR(20) NOT NULL, -- ENROLL | DELETE | PURGE | IMPORT_PROFILE
+    actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_name VARCHAR(100),
+    detail JSON,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX ix_face_audit_logs_student_id ON face_audit_logs(student_id);
+CREATE INDEX ix_face_audit_logs_created_at ON face_audit_logs(created_at);
+
+Face templates store only normalized 128-dimensional SFace embeddings in a
+pgvector column; the raw face photo is never persisted. Templates are capped per
+student (`FACE_MAX_TEMPLATES_PER_STUDENT`, default 5), deduplicated by hash and
+cosine similarity, and audited whenever an admin enrolls, deletes, or purges
+them. Verification ranks students by their smallest cosine distance (never by
+raw template rows), so a student with several templates is not rejected as
+ambiguous. Only active students of the attendance session's rombel are candidates.
 
 -- Teacher Attendance (datang / pulang guru, hanya pada hari ada jadwal KBM)
 CREATE TABLE teacher_attendances (

@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useState } from "react";
+import { useRouter } from "next/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ScanLine } from "lucide-react";
+import { Check, CheckCircle2, ScanFace, ScanLine } from "lucide-react";
 import AdminLayout from "../components/AdminLayout";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
 import ScheduleTimeWarning from "../components/ScheduleTimeWarning";
@@ -17,6 +18,7 @@ function attendanceError(error: any): { title: string; message: string; variant:
 }
 
 export default function Attendance() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
   const [scheduleId, setScheduleId] = useState("");
@@ -236,6 +238,20 @@ export default function Attendance() {
             <input aria-label="Scan QR, barcode, atau masukkan NISN" placeholder="Scan QR/barcode atau NISN" value={nisn} onChange={(event) => setNisn(event.target.value)} disabled={!sessionOpen} required />
             <button className="scan-suffix-button" type="button" aria-label="Buka scanner QR atau barcode" onClick={openScanner} disabled={!sessionOpen}><ScanLine size={19} /></button>
           </div>
+          <button
+            className="button-with-icon"
+            type="button"
+            onClick={() =>
+              session &&
+              router.push({
+                pathname: "/attendance/face",
+                query: { session_id: session.id },
+              })
+            }
+            disabled={!sessionOpen || record.isPending}
+          >
+            <ScanFace size={17} aria-hidden="true" />Absensi Wajah
+          </button>
           <button className="button-with-icon" type="submit" disabled={!sessionOpen || record.isPending}><Check size={16} aria-hidden="true" />Tandai hadir</button>
         </form>
         {message && <p className="inline-message">{message}</p>}
@@ -295,7 +311,12 @@ export default function Attendance() {
                     <tr key={log.id}>
                       <td data-label="Tanggal">{log.date}</td>
                       <td data-label="Siswa">{log.student_name || "-"}</td>
-                      <td data-label="Waktu absensi">{log.check_in_time ? new Date(log.check_in_time).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-"}</td>
+                      <td data-label="Waktu absensi">
+                        {log.check_in_time ? new Date(log.check_in_time).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-"}
+                        {log.recording_source === "FACE" && typeof log.face_similarity === "number" && (
+                          <span className="face-log-badge">Wajah {Math.round(log.face_similarity * 100)}%</span>
+                        )}
+                      </td>
                       <td data-label="Status"><span className={`status-badge status-${log.status.toLowerCase()}`}>{log.status}</span></td>
                     </tr>
                   ))}

@@ -22,15 +22,42 @@ function compose(...args) {
 
 async function waitForBackend() {
   const deadline = Date.now() + 90_000;
+  let healthy = false;
   while (Date.now() < deadline) {
     try {
       const response = await fetch("http://127.0.0.1:18001/health");
-      if (response.ok && (await response.json()).status === "ok") return;
+      if (response.ok && (await response.json()).status === "ok") {
+        healthy = true;
+        break;
+      }
     } catch {
-      await delay(1000);
+      // Retry below.
     }
+    await delay(1000);
   }
-  throw new Error("E2E backend did not become ready at http://127.0.0.1:18001.");
+  if (!healthy) {
+    throw new Error("E2E backend did not become ready at http://127.0.0.1:18001.");
+  }
+
+  // The health endpoint can answer before the SQLAlchemy pool/seed is usable
+  // for browser logins. Wait for the seeded admin login as the real gate.
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch("http://127.0.0.1:18001/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: "e2e-admin",
+          password: "e2e-admin-pass",
+        }),
+      });
+      if (response.ok) return;
+    } catch {
+      // Retry until deadline.
+    }
+    await delay(500);
+  }
+  throw new Error("E2E seeded admin login did not become ready.");
 }
 
 function prepareStack() {

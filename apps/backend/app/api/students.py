@@ -6,14 +6,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.management_pagination import paginate
 from app.db import get_db
 from app.deps import current_user, require_admin
-from app.models import Rombel, Student, User
+from app.models import Rombel, Student, StudentFace, User
 from app.photo_storage import (
     MAX_PHOTO_PIXELS,
     MAX_PHOTO_UPLOAD_BYTES,
@@ -25,6 +25,22 @@ from app.schemas import PaginatedResponse, StudentCreate, StudentOut, StudentUpd
 
 router = APIRouter(prefix="/api/v1/management")
 logger = logging.getLogger(__name__)
+
+
+def _attach_face_counts(db: Session, students: list[Student]) -> list[Student]:
+    """Attach the face template count without an N+1 query per student."""
+
+    if not students:
+        return students
+    counts = dict(
+        db.query(StudentFace.student_id, func.count(StudentFace.id))
+        .filter(StudentFace.student_id.in_([student.id for student in students]))
+        .group_by(StudentFace.student_id)
+        .all()
+    )
+    for student in students:
+        student.face_count = counts.get(student.id, 0)
+    return students
 
 
 @router.get(
@@ -59,8 +75,10 @@ def list_students(
         )
     query = query.order_by(Student.full_name, Student.id)
     if page is not None:
-        return paginate(query, page, limit)
-    return query.offset(offset).limit(limit).all()
+        result = paginate(query, page, limit)
+        _attach_face_counts(db, result["items"])
+        return result
+    return _attach_face_counts(db, query.offset(offset).limit(limit).all())
 
 
 @router.post("/students", response_model=StudentOut, status_code=201)
@@ -80,7 +98,7 @@ def create_student(
     db.add(student)
     db.commit()
     db.refresh(student)
-    return student
+    return _attach_face_counts(db, [student])[0]
 
 
 @router.put("/students/{student_id}", response_model=StudentOut)
@@ -107,7 +125,7 @@ def update_student(
         setattr(student, key, value)
     db.commit()
     db.refresh(student)
-    return student
+    return _attach_face_counts(db, [student])[0]
 
 
 @router.post("/students/{student_id}/photo")

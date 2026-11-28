@@ -10,6 +10,8 @@ export type DailyAttendance = {
   check_out_time?: string;
   status: AttendanceStatus;
   notes?: string;
+  recording_source?: string | null;
+  face_similarity?: number | null;
 };
 
 export type AttendanceSession = {

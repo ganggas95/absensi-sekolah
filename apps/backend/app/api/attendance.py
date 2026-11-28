@@ -1,11 +1,11 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import (
@@ -29,18 +29,35 @@ from app.schemas import (
     AttendanceConfigOut,
     AttendanceSessionOpen,
     AttendanceSessionOut,
+    BulkFaceRecordOut,
+    BulkFaceRecordRequest,
+    BulkFaceVerifyOut,
     DailyOut,
     DailyRecord,
     EventAttendanceOut,
     EventAttendanceRecord,
+    FaceVerifyOut,
     ScheduleAttendanceStat,
     ScheduleEventOut,
     StudentAttendanceStat,
     TeacherDashboardStatsOut,
 )
+from app.services.attendance_records import (
+    ATTENDANCE_TIMEZONE,
+    get_kbm_schedule,
+    get_open_session_for_today,
+    local_today,
+    record_student,
+    require_schedule_teacher,
+)
+from app.services.face_attendance import (
+    record_session_faces_bulk,
+    verify_session_face,
+    verify_session_faces_bulk,
+)
+from app.services.face_uploads import read_face_upload
 
 router = APIRouter(prefix="/api/v1/attendance")
-ATTENDANCE_TIMEZONE = ZoneInfo("Asia/Makassar")
 
 
 @router.get("/config", response_model=AttendanceConfigOut)
@@ -87,46 +104,7 @@ def list_daily_schedules(
 
 
 def _local_today() -> date:
-    return datetime.now(ATTENDANCE_TIMEZONE).date()
-
-
-def _get_kbm_schedule(db: Session, schedule_event_id: UUID, day: date) -> ScheduleEvent:
-    schedule = db.get(ScheduleEvent, schedule_event_id)
-    if (
-        not schedule
-        or schedule.event_type != ScheduleEventType.KBM
-        or schedule.day_of_week != day.weekday()
-        or not db.query(AcademicYear)
-        .filter(
-            AcademicYear.id == schedule.academic_year_id,
-            AcademicYear.is_active.is_(True),
-        )
-        .first()
-    ):
-        raise HTTPException(status_code=422, detail="Jadwal tidak aktif untuk hari ini")
-    return schedule
-
-
-def _require_schedule_teacher(
-    schedule: ScheduleEvent | None, user: User, db: Session
-) -> None:
-    if user.role != Role.GURU:
-        return
-    if schedule is None:
-        raise HTTPException(status_code=404, detail="Jadwal tidak ditemukan")
-    teacher = (
-        db.query(Teacher)
-        .filter(
-            Teacher.user_id == user.id,
-            Teacher.id == schedule.teacher_id,
-            Teacher.is_active.is_(True),
-        )
-        .first()
-    )
-    if not teacher:
-        raise HTTPException(
-            status_code=403, detail="Jadwal ini bukan jadwal mengajar Anda"
-        )
+    return local_today()
 
 
 def _session_out(db: Session, session: AttendanceSession) -> AttendanceSessionOut:
@@ -158,8 +136,8 @@ def open_daily_session(
     """
 
     today = _local_today()
-    schedule = _get_kbm_schedule(db, payload.schedule_event_id, today)
-    _require_schedule_teacher(schedule, user, db)
+    schedule = get_kbm_schedule(db, payload.schedule_event_id, today)
+    require_schedule_teacher(schedule, user, db)
     session = (
         db.query(AttendanceSession)
         .filter(
@@ -240,7 +218,7 @@ def close_daily_session(
     if not session:
         raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
     schedule = db.get(ScheduleEvent, session.schedule_event_id)
-    _require_schedule_teacher(schedule, user, db)
+    require_schedule_teacher(schedule, user, db)
     if session.closed_at is None:
         session.closed_at = datetime.now(timezone.utc)
         session.closed_by = user.id
@@ -259,86 +237,115 @@ def record_daily(
         raise HTTPException(
             status_code=422, detail="id_siswa, student_id, atau nisn wajib diisi"
         )
-    session = db.get(AttendanceSession, payload.session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
-    if session.session_date != _local_today():
-        raise HTTPException(
-            status_code=422, detail="Sesi absensi sudah tidak berlaku"
-        )
-    if session.closed_at is not None:
-        raise HTTPException(status_code=422, detail="Sesi absensi sudah ditutup")
-    schedule = _get_kbm_schedule(db, session.schedule_event_id, session.session_date)
-    _require_schedule_teacher(schedule, user, db)
+    now = datetime.now(timezone.utc)
+    session, schedule = get_open_session_for_today(
+        db, payload.session_id, user, now=now
+    )
     student_identifier = payload.id_siswa or payload.student_id
     student = (
         db.get(Student, student_identifier)
         if student_identifier
         else db.query(Student).filter(Student.nisn == payload.nisn).first()
     )
-    if not student or not student.is_active:
+    if not student:
         raise HTTPException(
             status_code=404, detail="Siswa tidak ditemukan atau tidak aktif"
         )
-    if student.rombel_id not in schedule.rombel_ids:
-        raise HTTPException(
-            status_code=422, detail="Siswa bukan peserta pada rombel jadwal ini"
-        )
-    now = datetime.now(timezone.utc)
-    local_now = now.astimezone(ATTENDANCE_TIMEZONE)
-    attendance_date = session.session_date
-    record_filter = (
-        DailyAttendance.student_id == student.id,
-        DailyAttendance.schedule_event_id == schedule.id,
-        DailyAttendance.date == attendance_date,
+    record, already_recorded = record_student(
+        db,
+        session,
+        schedule,
+        student,
+        check_in=payload.check_in,
+        status=payload.status,
+        notes=payload.notes,
+        now=now,
     )
-    record = db.query(DailyAttendance).filter(*record_filter).first()
-    if payload.check_in:
-        if record and record.check_in_time:
-            return {
-                **DailyOut.model_validate(record).model_dump(),
-                "already_recorded": True,
-            }
-        late_threshold = datetime.combine(
-            attendance_date, schedule.start_time
-        ) + timedelta(minutes=10)
-        status_value = (
-            AttendanceStatus.TERLAMBAT
-            if local_now.replace(tzinfo=None) > late_threshold
-            else AttendanceStatus.HADIR
-        )
-    else:
-        status_value = payload.status
-    if not record:
-        record = DailyAttendance(
-            student_id=student.id,
-            schedule_event_id=schedule.id,
-            date=attendance_date,
-            status=status_value,
-            notes=payload.notes,
-        )
-        db.add(record)
-    else:
-        record.status = status_value
-        if payload.notes is not None:
-            record.notes = payload.notes
-    if payload.check_in:
-        record.check_in_time = now
-    else:
-        record.check_out_time = now
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        existing = db.query(DailyAttendance).filter(*record_filter).first()
-        if existing:
-            return {
-                **DailyOut.model_validate(existing).model_dump(),
-                "already_recorded": True,
-            }
-        raise
-    db.refresh(record)
-    return record
+    return {
+        **DailyOut.model_validate(record).model_dump(),
+        "already_recorded": already_recorded,
+    }
+
+
+@router.post("/face/verify", response_model=FaceVerifyOut)
+def verify_face_attendance(
+    session_id: UUID = Form(...),
+    image: UploadFile = File(...),
+    check_in: bool = Form(True),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Record attendance in an open session by matching one face photo.
+
+    Candidates are limited to active students of the session schedule's rombels,
+    and the margin is computed between different students (never between two
+    templates of the same student).
+    """
+
+    image_bytes = read_face_upload(image, get_settings().face_upload_max_bytes)
+    return verify_session_face(
+        db,
+        session_id=session_id,
+        user=user,
+        image_bytes=image_bytes,
+        check_in=check_in,
+    )
+
+
+@router.post("/face/verify-bulk", response_model=BulkFaceVerifyOut)
+def verify_face_attendance_bulk(
+    session_id: UUID = Form(...),
+    image: UploadFile = File(...),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Preview attendance for every face in one classroom photo (no recording)."""
+
+    image_bytes = read_face_upload(image, get_settings().face_upload_max_bytes)
+    return verify_session_faces_bulk(
+        db,
+        session_id=session_id,
+        user=user,
+        image_bytes=image_bytes,
+    )
+
+
+@router.post("/face/scan", response_model=BulkFaceVerifyOut)
+def scan_face_attendance_frame(
+    session_id: UUID = Form(...),
+    image: UploadFile = File(...),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Scan one small camera frame for attendance; no recording, no photo stored."""
+
+    settings = get_settings()
+    image_bytes = read_face_upload(image, settings.face_upload_max_bytes)
+    return verify_session_faces_bulk(
+        db,
+        session_id=session_id,
+        user=user,
+        image_bytes=image_bytes,
+        det_size=settings.face_attendance_scan_det_size,
+        max_faces=settings.face_attendance_scan_max_faces,
+        allow_empty=True,
+    )
+
+
+@router.post("/face/record-bulk", response_model=BulkFaceRecordOut)
+def record_face_attendance_bulk(
+    payload: BulkFaceRecordRequest,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Record the students the teacher selected after reviewing a bulk preview."""
+
+    return record_session_faces_bulk(
+        db,
+        session_id=payload.session_id,
+        user=user,
+        matches=payload.matches,
+    )
 
 
 @router.get("/event/{schedule_event_id}", response_model=list[EventAttendanceOut])
@@ -489,7 +496,7 @@ def list_daily(
         if not session:
             raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
         schedule = db.get(ScheduleEvent, session.schedule_event_id)
-        _require_schedule_teacher(schedule, current, db)
+        require_schedule_teacher(schedule, current, db)
         query = query.filter(
             DailyAttendance.schedule_event_id == session.schedule_event_id,
             DailyAttendance.date == session.session_date,
@@ -498,9 +505,7 @@ def list_daily(
         if attendance_date:
             query = query.filter(DailyAttendance.date == attendance_date)
         if schedule_event_id:
-            query = query.filter(
-                DailyAttendance.schedule_event_id == schedule_event_id
-            )
+            query = query.filter(DailyAttendance.schedule_event_id == schedule_event_id)
         if current.role == Role.GURU:
             teacher = (
                 db.query(Teacher)
@@ -548,9 +553,7 @@ def get_teacher_dashboard_stats(
         # Admin testing fallback: pick first active teacher
         teacher = db.query(Teacher).filter(Teacher.is_active.is_(True)).first()
         if not teacher:
-            raise HTTPException(
-                status_code=404, detail="Belum ada guru yang terdaftar"
-            )
+            raise HTTPException(status_code=404, detail="Belum ada guru yang terdaftar")
 
     teacher_name = teacher.user.full_name if teacher.user else current.full_name
     now_local = datetime.now(ATTENDANCE_TIMEZONE)
@@ -564,13 +567,10 @@ def get_teacher_dashboard_stats(
     year_id = active_year.id if active_year else None
 
     # Teacher's schedules today (KBM)
-    today_schedules_query = (
-        db.query(ScheduleEvent)
-        .filter(
-            ScheduleEvent.teacher_id == teacher.id,
-            ScheduleEvent.event_type == ScheduleEventType.KBM,
-            ScheduleEvent.day_of_week == today.weekday(),
-        )
+    today_schedules_query = db.query(ScheduleEvent).filter(
+        ScheduleEvent.teacher_id == teacher.id,
+        ScheduleEvent.event_type == ScheduleEventType.KBM,
+        ScheduleEvent.day_of_week == today.weekday(),
     )
     if year_id:
         today_schedules_query = today_schedules_query.filter(
@@ -623,9 +623,7 @@ def get_teacher_dashboard_stats(
             if student_ids
             else []
         )
-        hadir_cnt = sum(
-            1 for r in records_today if r.status == AttendanceStatus.HADIR
-        )
+        hadir_cnt = sum(1 for r in records_today if r.status == AttendanceStatus.HADIR)
         terlambat_cnt = sum(
             1 for r in records_today if r.status == AttendanceStatus.TERLAMBAT
         )
@@ -690,7 +688,9 @@ def get_teacher_dashboard_stats(
                 for r in total_attendance_records
                 if r.status in (AttendanceStatus.HADIR, AttendanceStatus.TERLAMBAT)
             )
-            rate = round((present_recs / total_recs * 100.0), 1) if total_recs > 0 else 0.0
+            rate = (
+                round((present_recs / total_recs * 100.0), 1) if total_recs > 0 else 0.0
+            )
         else:
             present_recs = 0
             rate = 0.0
@@ -734,9 +734,7 @@ def get_teacher_dashboard_stats(
             .all()
         )
         hadir_c = sum(1 for r in records if r.status == AttendanceStatus.HADIR)
-        terlambat_c = sum(
-            1 for r in records if r.status == AttendanceStatus.TERLAMBAT
-        )
+        terlambat_c = sum(1 for r in records if r.status == AttendanceStatus.TERLAMBAT)
         izin_c = sum(1 for r in records if r.status == AttendanceStatus.IZIN)
         sakit_c = sum(1 for r in records if r.status == AttendanceStatus.SAKIT)
         alpa_c = sum(1 for r in records if r.status == AttendanceStatus.ALPA)

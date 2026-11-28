@@ -1,0 +1,3 @@
+-r requirements-face.txt
+# Notebook-only visualisation; keep production images slim.
+matplotlib==3.9.2

@@ -25,6 +25,12 @@ jobs:
       - name: Install Chromium
         working-directory: apps/frontend
         run: npx playwright install --with-deps chromium
+      - name: Run frontend unit tests
+        working-directory: apps/frontend
+        run: npm run test:unit
+      - name: Fetch face guidance assets
+        working-directory: apps/frontend
+        run: npm run face:assets
       - name: Run isolated frontend E2E suite
         working-directory: apps/frontend
         run: npm run e2e

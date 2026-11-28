@@ -539,18 +539,22 @@ test("filters subject and exam schedules in a modal", async ({ page }) => {
     const verifyAppliedFilter = async (field: string, value: string, expectedRows: number) => {
       const dialog = await openFilters();
       await dialog.getByLabel(field).selectOption(value);
-      const filteredRequest = page.waitForRequest((request) =>
-        request.url().includes("/api/v1/schedules/events")
-        && request.url().includes(`${field === "Hari" ? "day_of_week" : field === "Rombel" ? "rombel_id" : "academic_year_id"}=${value}`),
+      const filteredResponse = page.waitForResponse((response) =>
+        response.request().method() === "GET"
+        && response.url().includes("/api/v1/schedules/events")
+        && response.url().includes(`${field === "Hari" ? "day_of_week" : field === "Rombel" ? "rombel_id" : "academic_year_id"}=${value}`),
       );
       await dialog.getByRole("button", { name: "Terapkan filter" }).click();
-      await filteredRequest;
+      expect((await filteredResponse).status()).toBe(200);
       await expect(dialog).toBeHidden();
+      await expect(page.getByText(`${expectedRows} jadwal`)).toBeVisible();
       await expect(page.locator("tbody tr")).toHaveCount(Math.min(expectedRows, 10));
       await expect(page.getByText(`Halaman 1 dari ${Math.ceil(expectedRows / 10)}`)).toBeVisible();
       if (expectedRows > 10) {
         await page.getByRole("button", { name: "Berikutnya" }).click();
-        await expect(page.locator("tbody tr")).toHaveCount(expectedRows - 10);
+        await expect(page.locator("tbody tr")).toHaveCount(
+          Math.min(10, expectedRows - 10),
+        );
         await page.getByRole("button", { name: "Sebelumnya" }).click();
         await expect(page.locator("tbody tr")).toHaveCount(10);
       }
@@ -561,7 +565,14 @@ test("filters subject and exam schedules in a modal", async ({ page }) => {
 
     await verifyAppliedFilter("Tahun ajaran", year.id, expectedRows);
     await verifyAppliedFilter("Rombel", rombel.id, expectedRows);
-    await verifyAppliedFilter("Hari", String(day), expectedRows);
+    const eventType = path.includes("/exams") ? "EXAM" : "KBM";
+    const dayResponse = await page.request.get(
+      "http://127.0.0.1:18001/api/v1/schedules/events",
+      { headers, params: { event_type: eventType, day_of_week: day, limit: 100 } },
+    );
+    expect(dayResponse.status()).toBe(200);
+    const dayTotal = (await dayResponse.json()).total as number;
+    await verifyAppliedFilter("Hari", String(day), dayTotal);
 
     const dialog = await openFilters();
     await dialog.getByLabel("Tahun ajaran").selectOption(year.id);

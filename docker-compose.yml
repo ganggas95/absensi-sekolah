@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: absensi
       POSTGRES_USER: absensi
@@ -29,6 +29,21 @@ services:
       SCHOOL_HOST_IP: ${SCHOOL_HOST_IP:-}
       SCHOOL_HOST_PREFIX: ${SCHOOL_HOST_PREFIX:-24}
       REQUIRE_SCHOOL_NETWORK: ${REQUIRE_SCHOOL_NETWORK:-true}
+      FACE_ENABLED: ${FACE_ENABLED:-true}
+      FACE_ENGINE: sface
+      FACE_MODEL_NAME: ${FACE_MODEL_NAME:-sface}
+      FACE_MODEL_ROOT: /models
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.4}
+      FACE_MATCH_MARGIN: ${FACE_MATCH_MARGIN:-0.05}
+      FACE_MIN_SHARPNESS: ${FACE_MIN_SHARPNESS:-60}
+      FACE_ENROLL_MIN_SHARPNESS: ${FACE_ENROLL_MIN_SHARPNESS:-8}
+      FACE_BULK_MIN_SHARPNESS: ${FACE_BULK_MIN_SHARPNESS:-30}
+      FACE_TEST_REALTIME_MAX_FACES: ${FACE_TEST_REALTIME_MAX_FACES:-2}
+      FACE_TEST_REALTIME_DET_SIZE: ${FACE_TEST_REALTIME_DET_SIZE:-640}
+      FACE_ATTENDANCE_SCAN_DET_SIZE: ${FACE_ATTENDANCE_SCAN_DET_SIZE:-640}
+      FACE_ATTENDANCE_SCAN_MAX_FACES: ${FACE_ATTENDANCE_SCAN_MAX_FACES:-3}
+      FACE_DETECT_ROTATION_FALLBACK: ${FACE_DETECT_ROTATION_FALLBACK:-true}
+      FACE_WARMUP_ON_STARTUP: ${FACE_WARMUP_ON_STARTUP:-true}
     networks:
       - default
       - database
@@ -47,6 +62,33 @@ services:
       NEXT_PUBLIC_API_URL: /api/v1
     depends_on:
       - backend
+
+  jupyter:
+    profiles: ["notebook"]
+    build:
+      context: ./apps/backend
+      target: jupyter
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-absensi-notebook-dev}
+      ABSENSI_API_URL: http://backend:8000/api/v1
+      ABSENSI_USERNAME: ${ADMIN_USERNAME:-admin}
+      ABSENSI_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      DATABASE_URL: postgresql+psycopg://absensi:absensi@db:5432/absensi
+      FACE_ENABLED: "true"
+      FACE_ENGINE: sface
+      FACE_MODEL_NAME: sface
+      FACE_MODEL_ROOT: /models
+      MEDIA_DIR: /app/uploads
+    ports:
+      - "127.0.0.1:${JUPYTER_PORT:-8888}:8888"
+    volumes:
+      - ./apps/backend:/app
+      - student_photos:/app/uploads:ro
+    depends_on:
+      - backend
+    networks:
+      - default
+      - database
 
   nginx:
     image: nginx:stable-alpine

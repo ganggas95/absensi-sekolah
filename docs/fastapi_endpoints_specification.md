@@ -27,6 +27,18 @@ GET /students/photos/{photo_id}: Fetch a protected student photo for authenticat
 
 Uploaded images are decoded, checked for supported format and dimensions, stripped of metadata by JPEG re-encoding, resized to at most 1600×1600, and stored with a generated ID. The Docker backend stores files on the persistent `student_photos` volume.
 
+Face Template Router (`/api/v1/management`, Admin only):
+
+- `POST /students/{student_id}/faces/enroll`: multipart field `images` with 1 to `FACE_ENROLL_MAX_FILES` (default 5) JPEG, PNG, or WebP files, each at most `FACE_UPLOAD_MAX_BYTES` (default 5 MB). Requires exactly one detectable face per photo and applies pose, brightness, and sharpness quality gates. Enrollment uses `FACE_ENROLL_MIN_SHARPNESS` (default 8) instead of the stricter verification threshold (`FACE_MIN_SHARPNESS`, default 60); a stored photo below the verification threshold is accepted with a warning message, so admins can later add a sharper template. Only the normalized 128-d embedding (SFace) is stored; the photo is discarded. Successful photos are stored even when another photo fails, and the response reports a status per file. If no photo is valid the request returns 422. A student can have at most `FACE_MAX_TEMPLATES_PER_STUDENT` (default 5) templates; duplicates (same hash or cosine similarity ≥ `FACE_DEDUP_SIMILARITY`) are skipped.
+- `GET /students/{student_id}/faces`: template metadata only (`count`, `max_templates`, `items`). Embeddings are never returned.
+- `POST /students/{student_id}/faces/enroll-from-photo`: create a template from the stored profile photo (`source=PHOTO_IMPORT`). Returns 404 when the student has no stored photo.
+- `DELETE /students/{student_id}/faces/{face_id}`: delete one template (404 when it does not belong to the student).
+- `DELETE /students/{student_id}/faces`: purge every template for a student (graduate cleanup / retention policy).
+- `POST /face-test`: admin-only recognition sandbox. Multipart `image` plus optional `rombel_id`, `threshold`, `margin`. Detects all faces and returns per-face bbox/quality/status (`MATCHED`, `AMBIGUOUS`, `NO_MATCH`, `LOW_QUALITY`) and up to five nearest students with similarity. It never records attendance and never persists the photo.
+- `POST /face-test/frame`: lightweight realtime variant. Same multipart fields; processes at most `FACE_TEST_REALTIME_MAX_FACES` (default 2) largest faces at `FACE_TEST_REALTIME_DET_SIZE` (default 640). Returns `primary` (largest face) plus `faces[]`, `processing_ms`, and an empty 200 payload with `message` when no face is detected. No attendance, no photo persistence.
+
+Every enrollment and deletion writes a row to `face_audit_logs` with the acting admin. Embeddings are biometric data; see `docs/face-attendance.md` for retention and consent guidance.
+
 GET /rombels: Get all class groups.
 
 POST /rombels: Create class group.
@@ -117,7 +129,22 @@ POST /daily/sessions/{session_id}/close: Close an attendance session. Only the s
 
 POST /daily/record: Record attendance inside an open session (supports `id_siswa` UUID QR/barcode payload and legacy NISN lookup). Requires `session_id`; the session must be open and for today, its schedule must be today's active KBM schedule and belong to the current teacher when applicable, and the student must be in the schedule's rombel. The record is stored against that schedule session, so the same student can be recorded once per schedule session per day. Recording into a closed session returns 422. A repeated scan inside the same session returns the existing record with `already_recorded: true`.
 
-GET /daily: Get daily attendance logs. Optional `attendance_date`, `student_id`, `schedule_event_id`, and `session_id`. Guru users only see records from their own schedule sessions; passing another teacher's `session_id` returns 403.
+GET /daily: Get daily attendance logs. Optional `attendance_date`, `student_id`, `schedule_event_id`, and `session_id`. Guru users only see records from their own schedule sessions; passing another teacher's `session_id` returns 403. Rows recorded by face verification include `recording_source: "FACE"` and the rounded `face_similarity`.
+
+POST /face/verify: Record attendance in an open session from one face photo (multipart `session_id`, `image`, optional `check_in` default true). The session must be today's open KBM session and accessible to the caller (its teacher or an Admin). Candidates are the active students of the session schedule's rombels. The best match per student is compared (never two templates of the same student); the response is always HTTP 200 with `matched` and `reason`:
+
+- `MATCHED`: the student is recorded (`HADIR`, or `TERLAMBAT` after the schedule start plus `STUDENT_LATE_TOLERANCE_MINUTES`). A repeated verification returns the existing record with `already_recorded: true`. `recording_source` is `FACE` and `face_similarity` stores the cosine similarity.
+- `NO_MATCH`: the best similarity is below `FACE_MATCH_THRESHOLD` (default 0.4).
+- `AMBIGUOUS`: the two best students differ by less than `FACE_MATCH_MARGIN` (default 0.05). Nothing is recorded.
+- `NO_ENROLLED_FACES`: no candidate in the rombel has a template.
+
+Quality failures (no face, multiple faces, too small, low detection score, extreme pose, blurry, dark, invalid image) return 422 with `{"detail": "...", "code": "FACE_*"}`. A missing/unloaded recognition engine returns 503 with code `FACE_ENGINE_UNAVAILABLE`. `GET /health/face` reports `status` (`ready`, `not_loaded`, `unavailable`, `disabled`) and the configured `engine`.
+
+POST /face/scan: Scan one small camera frame for the single attendance page. Multipart `session_id` and `image`; validates today's open session, limits candidates to the session rombel, and returns `faces[]`/`matched_count`/`unknown_count`/`width`/`height`/`processing_ms`. It does not record anything. A frame without faces returns HTTP 200 with `faces: []`.
+
+POST /face/verify-bulk: Preview attendance for a classroom group photo. Multipart `session_id` and `image`; the session must be today's open KBM session and accessible to the caller. The backend detects multiple faces (YuNet/SFace), limits candidates to active students of the session schedule's rombels, and returns `faces[]` with `index`, `bbox`, `quality`, `status` (`MATCHED`, `AMBIGUOUS`, `NO_MATCH`, `LOW_QUALITY`, `DUPLICATE`), `reason`, `message`, `similarity`, `student`, and `already_recorded`, plus `matched_count`, `unknown_count`, and a summary `message`. **Nothing is recorded** by this endpoint. A photo with no face returns 422; more than `FACE_BULK_MAX_FACES` (default 25) returns 422 with code `FACE_TOO_MANY_DETECTED`.
+
+POST /face/record-bulk: Record the teacher-confirmed bulk matches. JSON `{"session_id": "...", "matches": [{"student_id": "...", "similarity": 0.87}]}`. Every student must be active and in the session schedule's rombel; recording is idempotent and happens in one transaction with `recording_source: "FACE"`. Response has `recorded[]`, `recorded_count`, `already_count`, and `message`. Only confirmed matches are recorded; ambiguous/unknown faces are never auto-recorded.
 
 POST /event/record: Record exam attendance for an EXAM schedule session.
 
