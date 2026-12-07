@@ -1,0 +1,215 @@
+.school-profile-page {
+    display: grid;
+    gap: 18px;
+}
+
+.school-profile-page .resource-form-grid label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.school-profile-page .resource-form-grid input,
+.school-profile-page .resource-form-grid textarea {
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.school-profile-page .resource-form-grid textarea {
+    padding: 10px 12px;
+    resize: vertical;
+}
+
+.resource-form-wide {
+    grid-column: 1 / -1;
+}
+
+.school-logo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+}
+
+.school-logo-preview {
+    width: 120px;
+    height: 120px;
+    padding: 8px;
+    border: 1px solid #e2e7ef;
+    border-radius: 14px;
+    background: white;
+    object-fit: contain;
+}
+
+.school-logo-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.school-file-button {
+    position: relative;
+    overflow: hidden;
+    background: var(--blue);
+    color: white;
+    cursor: pointer;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.school-file-button:hover {
+    background: var(--blue-hover);
+}
+
+.school-file-button input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.school-logo-note {
+    max-width: 430px;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.school-panel-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.school-current-headmaster {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid #e2e7ef;
+    border-radius: 12px;
+    background: #f7f9fc;
+}
+
+.school-current-headmaster div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.school-current-headmaster span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.school-history-table-wrap {
+    overflow-x: auto;
+}
+
+.school-history-table-wrap table {
+    min-width: 620px;
+}
+
+.school-public-preview {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+}
+
+.school-public-preview img {
+    width: 90px;
+    height: 90px;
+    padding: 6px;
+    border: 1px solid #e2e7ef;
+    border-radius: 12px;
+    background: white;
+    object-fit: contain;
+}
+
+.school-public-preview > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.school-public-preview span {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.school-public-preview p {
+    margin: 0;
+    font-size: 13px;
+    white-space: pre-line;
+}
+
+.school-public-modal {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    text-align: center;
+}
+
+.school-public-modal img {
+    width: 84px;
+    height: 84px;
+    object-fit: contain;
+}
+
+.school-public-modal h3,
+.school-public-modal h4,
+.school-public-modal p {
+    margin: 0;
+}
+
+.school-public-modal h4 {
+    margin-top: 8px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+}
+
+.school-mission-text {
+    white-space: pre-line;
+}
+
+.login-profile-link {
+    align-self: flex-start;
+    margin-top: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #c8d4f0;
+    font-size: 12px;
+    text-decoration: underline;
+}
+
+.login-profile-link:hover:not(:disabled) {
+    background: transparent;
+    color: white;
+}
+
+@media (max-width: 640px) {
+    .school-public-preview {
+        flex-direction: column;
+    }
+
+    .school-logo-preview {
+        width: 96px;
+        height: 96px;
+    }
+}

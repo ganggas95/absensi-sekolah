@@ -29,10 +29,14 @@ test("creates a subject and student and verifies both persist after reload", asy
   await page.getByRole("button", { name: "Tambah Mata Pelajaran" }).click();
   await page.getByPlaceholder("Kode, contoh: MTK").fill(`E${suffix}`);
   await page.getByPlaceholder("Nama Mata Pelajaran").fill(`E2E Pelajaran ${suffix}`);
+  await page.getByLabel("Kategori mapel").selectOption("MULOK");
+  await page.getByLabel("Urutan mapel").fill("12");
+  await page.getByLabel("KKM default").fill("70");
   await page.getByRole("button", { name: "Simpan" }).click();
   await expect(page.getByText(`E2E Pelajaran ${suffix}`)).toBeVisible();
-  await page.locator("tbody tr").filter({ hasText: `E2E Pelajaran ${suffix}` })
-    .getByRole("button", { name: "Edit" }).click();
+  const subjectRow = page.locator("tbody tr").filter({ hasText: `E2E Pelajaran ${suffix}` });
+  await expect(subjectRow.locator('td[data-label="Urutan"]')).toHaveText("12");
+  await subjectRow.getByRole("button", { name: "Edit" }).click();
   await page.getByPlaceholder("Nama Mata Pelajaran").fill(`E2E Pelajaran Updated ${suffix}`);
   await page.getByRole("button", { name: "Simpan" }).click();
   await expect(page.getByText(`E2E Pelajaran Updated ${suffix}`)).toBeVisible();
@@ -41,8 +45,10 @@ test("creates a subject and student and verifies both persist after reload", asy
 
   await page.goto("/management/students");
   await page.getByRole("button", { name: "Tambah Siswa" }).click();
+  await page.getByPlaceholder("NIS (opsional)").fill(`NIS-${suffix}`);
   await page.getByPlaceholder("NISN (opsional)").fill(`E2E-${suffix}`);
   await page.getByPlaceholder("Nama lengkap").fill(`Siswa E2E ${suffix}`);
+  await page.getByPlaceholder("Nama orang tua/wali (opsional)").fill(`Orang Tua ${suffix}`);
   await page.locator('input[type="file"]').setInputFiles({
     name: "invalid.png",
     mimeType: "image/png",
@@ -60,6 +66,61 @@ test("creates a subject and student and verifies both persist after reload", asy
   await expect(page.getByText(`Siswa E2E ${suffix}`)).toBeVisible();
   await page.reload();
   await expect(page.getByText(`Siswa E2E ${suffix}`)).toBeVisible();
+});
+
+test("sorts subjects by e-Rapor order in Master Data", async ({ page }) => {
+  const token = await page.evaluate(() => localStorage.getItem("access_token"));
+  const suffix = Date.now().toString().slice(-7);
+  const prefix = `E2E Urut ${suffix}`;
+  const subjects = [
+    { code: `U5-${suffix}`, name: `${prefix} Lima`, sort_order: 5 },
+    { code: `U2-${suffix}`, name: `${prefix} Dua`, sort_order: 2 },
+    { code: `U4-${suffix}`, name: `${prefix} Empat`, sort_order: 4 },
+  ];
+  for (const subject of subjects) {
+    const response = await page.request.post(
+      "http://127.0.0.1:18001/api/v1/management/subjects",
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        data: subject,
+      },
+    );
+    expect(response.status()).toBe(201);
+  }
+
+  await page.goto("/management/subjects");
+  await page.getByRole("searchbox", { name: "Cari Mata Pelajaran" })
+    .pressSequentially(prefix, { delay: 20 });
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText(`${prefix} Dua`);
+  await expect(rows.nth(0).locator('td[data-label="Urutan"]')).toHaveText("2");
+  await expect(rows.nth(1)).toContainText(`${prefix} Empat`);
+  await expect(rows.nth(1).locator('td[data-label="Urutan"]')).toHaveText("4");
+  await expect(rows.nth(2)).toContainText(`${prefix} Lima`);
+  await expect(rows.nth(2).locator('td[data-label="Urutan"]')).toHaveText("5");
+});
+
+test("creates and edits extracurricular master data for an academic year", async ({ page }) => {
+  const suffix = Date.now().toString().slice(-7);
+  const name = `Ekskul E2E ${suffix}`;
+
+  await page.goto("/management/extracurriculars");
+  await expect(page.getByRole("heading", { name: "Ekstrakurikuler" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Tambah Ekstrakurikuler" }).click();
+  await page.getByPlaceholder("Nama ekstrakurikuler").fill(name);
+  await page.getByLabel("Tahun ajaran ekstrakurikuler").selectOption({ index: 1 });
+  await page.getByLabel("Urutan ekstrakurikuler").fill("1");
+  await page.getByRole("button", { name: "Simpan" }).click();
+  await expect(page.getByText(name)).toBeVisible();
+
+  await page.locator("tbody tr").filter({ hasText: name })
+    .getByRole("button", { name: "Edit" }).click();
+  await page.getByPlaceholder("Nama ekstrakurikuler").fill(`${name} Updated`);
+  await page.getByRole("button", { name: "Simpan" }).click();
+  await expect(page.getByText(`${name} Updated`)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(`${name} Updated`)).toBeVisible();
 });
 
 test("creates year, user, teacher profile, and rombel", async ({ page }) => {
@@ -92,6 +153,7 @@ test("creates year, user, teacher profile, and rombel", async ({ page }) => {
   await page.goto("/management/rombels");
   await page.getByRole("button", { name: "Tambah Rombel" }).click();
   await page.getByPlaceholder("Nama rombel").fill(`Rombel E2E ${suffix}`);
+  await page.getByLabel("Tingkat kelas").fill("VII (Tujuh)");
   const rombelDialog = page.getByRole("dialog", { name: "Tambah Rombel" });
   await rombelDialog.locator("form select").nth(0).selectOption({ label: yearName });
   await rombelDialog.locator("form select").nth(1).selectOption({ label: `Guru E2E ${suffix}` });
@@ -647,10 +709,6 @@ test("keeps attendance sessions separate for different teachers on the same romb
   const subjects = await (await page.request.get("http://127.0.0.1:18001/api/v1/management/subjects", { headers })).json();
   const subject = subjects.find((item: { code: string }) => item.code === "E2E-MTK");
   expect(subject).toBeTruthy();
-  const teachers = await (await page.request.get("http://127.0.0.1:18001/api/v1/management/teachers", { headers })).json();
-  const firstTeacher = teachers.find((item: { full_name: string }) => item.full_name === "E2E Guru");
-  expect(firstTeacher).toBeTruthy();
-
   const rombel = await create("/management/rombels", {
     name: `Sesi Rombel ${suffix}`,
     academic_year_id: year.id,
@@ -659,19 +717,33 @@ test("keeps attendance sessions separate for different teachers on the same romb
     full_name: `Sesi Siswa ${suffix}`,
     rombel_id: rombel.id,
   });
-  const secondUsername = `sesi-${suffix}`;
+  const firstUsername = `sesi-a-${suffix}`;
+  const firstUser = await create("/management/users", {
+    username: firstUsername,
+    password: "sesi-teacher-pass",
+    full_name: `Guru Sesi A ${suffix}`,
+    role: "GURU",
+  });
+  const firstTeacher = await create("/management/teachers", { user_id: firstUser.id });
+  const assignedFirst = await page.request.put(
+    `http://127.0.0.1:18001/api/v1/management/teachers/${firstTeacher.id}/subjects`,
+    { headers, data: { subject_ids: [subject.id] } },
+  );
+  expect(assignedFirst.status()).toBe(200);
+
+  const secondUsername = `sesi-b-${suffix}`;
   const secondUser = await create("/management/users", {
     username: secondUsername,
     password: "sesi-teacher-pass",
-    full_name: `Guru Sesi ${suffix}`,
+    full_name: `Guru Sesi B ${suffix}`,
     role: "GURU",
   });
   const secondTeacher = await create("/management/teachers", { user_id: secondUser.id });
-  const assigned = await page.request.put(
+  const assignedSecond = await page.request.put(
     `http://127.0.0.1:18001/api/v1/management/teachers/${secondTeacher.id}/subjects`,
     { headers, data: { subject_ids: [subject.id] } },
   );
-  expect(assigned.status()).toBe(200);
+  expect(assignedSecond.status()).toBe(200);
 
   const weekday = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Makassar",
@@ -707,7 +779,7 @@ test("keeps attendance sessions separate for different teachers on the same romb
     .locator("tbody tr");
 
   // First teacher opens the session, records the student, and reloads.
-  await loginAs(page, "e2e-guru", "e2e-guru-pass", /\/attendance$/);
+  await loginAs(page, firstUsername, "sesi-teacher-pass", /\/attendance$/);
   await page.goto("/attendance");
   await page.getByRole("button", { name: new RegExp(firstScheduleTitle) }).click();
   await page.getByRole("button", { name: "Buka sesi absensi" }).click();

@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Download, Eye, Printer } from "lucide-react";
 import AdminLayout from "../components/AdminLayout";
+import { useSchoolProfile } from "../hooks/useSchoolProfile";
 import StudentPhoto from "../components/StudentPhoto";
 import { api } from "../services/api";
 import type { Rombel, Student, StudentCardPreview } from "../types";
@@ -25,6 +26,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function StudentCardsPage() {
+  const school = useSchoolProfile();
   const [rombelId, setRombelId] = useState("");
   const [previewId, setPreviewId] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -226,11 +228,11 @@ export default function StudentCardsPage() {
                   <header>
                     <img
                       className="student-card-logo"
-                      src="/logo.png"
-                      alt="Logo SMPI Bina Cendekia Aqwam"
+                      src={school.logoUrl}
+                      alt={`Logo ${school.name}`}
                     />
                     <div>
-                      <strong>SMPI BINA CENDEKIA AQWAM</strong>
+                      <strong>{school.name.toUpperCase()}</strong>
                       <span>KARTU PELAJAR</span>
                     </div>
                   </header>

@@ -27,6 +27,11 @@ const resources: Record<MasterDataResource, { title: string; description: string
         description: "Kelola daftar Mata Pelajaran sekolah.",
         endpoint: "/management/subjects"
     },
+    extracurriculars: {
+        title: "Ekstrakurikuler",
+        description: "Kelola kegiatan ekstrakurikuler per tahun ajaran.",
+        endpoint: "/management/extracurriculars"
+    },
     rombels: {title: "Rombel", description: "Kelola kelompok belajar dan wali kelas.", endpoint: "/management/rombels"},
     students: {title: "Siswa", description: "Kelola profil siswa dan penempatannya.", endpoint: "/management/students"}
 };
@@ -76,7 +81,7 @@ export default function MasterDataPage({resource}: { resource: MasterDataResourc
     const years = useQuery<AcademicYear[]>({
         queryKey: ["academic-years"],
         queryFn: async () => (await api.get("/management/academic-years")).data,
-        enabled: resource === "rombels"
+        enabled: resource === "rombels" || resource === "extracurriculars"
     });
     const users = useQuery<User[]>({
         queryKey: ["users"],
@@ -141,7 +146,13 @@ export default function MasterDataPage({resource}: { resource: MasterDataResourc
     const onFormChange = (key: string, value: any) => setForm((old) => ({...old, [key]: value}));
     const openCreate = () => {
         setEditing(null);
-        setForm(resource === "users" ? {role: "GURU"} : {});
+        setForm(
+            resource === "users"
+                ? {role: "GURU"}
+                : resource === "extracurriculars"
+                    ? {is_active: true}
+                    : {}
+        );
         setPhotoFile(null);
         setMessage("");
         setModalOpen(true);

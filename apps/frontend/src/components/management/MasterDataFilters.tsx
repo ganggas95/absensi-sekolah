@@ -32,7 +32,7 @@ export default function MasterDataFilters({
 }: Props) {
     return <ModalDialog open={open} title={`Filter ${title}`} onClose={onClose}>
         <form className="management-filter-grid" onSubmit={onSubmit}>
-            {(resource === "academic-years" || resource === "teachers" || resource === "subjects") &&
+            {(resource === "academic-years" || resource === "teachers" || resource === "subjects" || resource === "extracurriculars") &&
                 <label><span>Status</span><select aria-label="Status" value={filters.is_active}
                     onChange={(event) => onChange({...filters, is_active: event.target.value})}>
                     <option value="">Semua status</option><option value="true">Aktif</option><option value="false">Tidak aktif</option>
@@ -45,6 +45,13 @@ export default function MasterDataFilters({
                 <label><span>Status</span><select aria-label="Status" value={filters.is_active}
                     onChange={(event) => onChange({...filters, is_active: event.target.value})}>
                     <option value="">Semua status</option><option value="true">Aktif</option><option value="false">Tidak aktif</option>
+                </select></label>
+            </>}
+            {resource === "extracurriculars" && <>
+                <label><span>Tahun ajaran</span><select aria-label="Tahun ajaran" value={filters.academic_year_id}
+                    onChange={(event) => onChange({...filters, academic_year_id: event.target.value})}>
+                    <option value="">Semua tahun ajaran</option>
+                    {options.years?.map((year) => <option key={year.id} value={year.id}>{year.year_name}</option>)}
                 </select></label>
             </>}
             {resource === "rombels" && <>

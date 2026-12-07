@@ -1,0 +1,1213 @@
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Download, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useRouter } from "next/router";
+import AdminLayout from "../../components/AdminLayout";
+import ModalDialog from "../../components/ModalDialog";
+import Toast from "../../components/Toast";
+import { api } from "../../services/api";
+import type {
+  AcademicYear,
+  ERaporProfile,
+  Extracurricular,
+  GradingMode,
+  MasterExtracurricular,
+  ReportCard,
+  ReportCardSummary,
+  Rombel,
+  Semester,
+  Student,
+  SubjectOption,
+} from "../../types";
+
+type CardSubjectRow = {
+  subject_id: string;
+  name: string;
+  kkm: string;
+  knowledge: string;
+  skills: string;
+  finalInput: string;
+  finalScore: number | null;
+  predicate: string | null;
+  description: string;
+};
+
+type CardForm = {
+  grading_mode: GradingMode;
+  homeroom_notes: string;
+  sick_days: string;
+  permission_days: string;
+  absent_days: string;
+  behavior_score: string;
+  diligence_score: string;
+  neatness_score: string;
+  subjects: CardSubjectRow[];
+  extracurriculars: Extracurricular[];
+};
+
+type ToastState = { title: string; message: string; variant: "success" | "error" };
+
+const semesters: { value: Semester; label: string }[] = [
+  { value: "GANJIL", label: "Semester Ganjil" },
+  { value: "GENAP", label: "Semester Genap" },
+];
+
+function errorMessage(error: unknown, fallback: string) {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response
+    ?.data?.detail;
+  if (typeof detail === "string") return detail;
+  return fallback;
+}
+
+function toSubjectRow(subject: ReportCard["subjects"][number]): CardSubjectRow {
+  return {
+    subject_id: subject.subject_id,
+    name: subject.subject_name,
+    kkm: subject.kkm === null ? "" : String(subject.kkm),
+    knowledge: subject.knowledge_score === null ? "" : String(subject.knowledge_score),
+    skills: subject.skills_score === null ? "" : String(subject.skills_score),
+    finalInput: subject.final_score === null ? "" : String(subject.final_score),
+    finalScore: subject.final_score,
+    predicate: subject.predicate,
+    description: subject.description || "",
+  };
+}
+
+function formFromCard(card: ReportCard): CardForm {
+  return {
+    grading_mode: card.grading_mode,
+    homeroom_notes: card.homeroom_notes || "",
+    sick_days: String(card.sick_days),
+    permission_days: String(card.permission_days),
+    absent_days: String(card.absent_days),
+    behavior_score: card.behavior_score || "",
+    diligence_score: card.diligence_score || "",
+    neatness_score: card.neatness_score || "",
+    subjects: card.subjects.map(toSubjectRow),
+    extracurriculars: card.extracurriculars.map((item) => ({
+      extracurricular_id: item.extracurricular_id,
+      name: item.name,
+      score: item.score,
+      description: item.description,
+      sort_order: item.sort_order,
+    })),
+  };
+}
+
+function emptyForm(mode: GradingMode = "K13"): CardForm {
+  return {
+    grading_mode: mode,
+    homeroom_notes: "",
+    sick_days: "0",
+    permission_days: "0",
+    absent_days: "0",
+    behavior_score: "",
+    diligence_score: "",
+    neatness_score: "",
+    subjects: [],
+    extracurriculars: [],
+  };
+}
+
+function numberOrNull(value: string) {
+  const trimmed = value.trim();
+  return trimmed ? Number(trimmed) : null;
+}
+
+function displayDate(value: string | null | undefined) {
+  if (!value) return "-";
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function displayFinal(row: CardSubjectRow, mode: string) {
+  if (mode === "MERDEKA" || mode === "KKM") {
+    return row.finalInput ? Number(row.finalInput) : null;
+  }
+  const values = [row.knowledge, row.skills]
+    .map((value) => numberOrNull(value))
+    .filter((value): value is number => value !== null);
+  if (!values.length) return null;
+  return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
+}
+
+function displayPredicate(score: number | null) {
+  if (score === null) return null;
+  if (score >= 90) return "A";
+  if (score >= 80) return "B";
+  if (score >= 70) return "C";
+  return "D";
+}
+
+export default function ERaporCardsPage() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [academicYearId, setAcademicYearId] = useState("");
+  const [semester, setSemester] = useState<Semester>("GANJIL");
+  const [rombelId, setRombelId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState({
+    academicYearId: "",
+    semester: "GANJIL" as Semester,
+    rombelId: "",
+    status: "",
+    search: "",
+  });
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [form, setForm] = useState<CardForm>(() => emptyForm());
+  const [addSubjectId, setAddSubjectId] = useState("");
+  const queryInitialised = useRef(false);
+
+  const studentId = typeof router.query.student_id === "string" ? router.query.student_id : "";
+  const editorOpen = Boolean(studentId);
+
+  const years = useQuery<AcademicYear[]>({
+    queryKey: ["academic-years"],
+    queryFn: async () => (await api.get("/management/academic-years")).data,
+  });
+  const profile = useQuery<ERaporProfile>({
+    queryKey: ["erapor", "profile"],
+    queryFn: async () => (await api.get("/erapor/profile")).data,
+  });
+  const rombels = useQuery<Rombel[]>({
+    queryKey: ["erapor", "rombels", academicYearId],
+    queryFn: async () =>
+      (
+        await api.get("/management/rombels", {
+          params: { academic_year_id: academicYearId, limit: 100 },
+        })
+      ).data,
+    enabled: Boolean(academicYearId),
+  });
+  const students = useQuery<Student[]>({
+    queryKey: ["erapor", "students", rombelId],
+    queryFn: async () =>
+      (
+        await api.get("/management/students", {
+          params: { rombel_id: rombelId, limit: 100 },
+        })
+      ).data,
+    enabled: Boolean(rombelId),
+  });
+  const cards = useQuery<{ items: ReportCardSummary[]; total: number }>({
+    queryKey: ["erapor", "cards", academicYearId, semester, rombelId],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/cards", {
+          params: {
+            academic_year_id: academicYearId,
+            semester,
+            rombel_id: rombelId,
+            limit: 100,
+          },
+        })
+      ).data,
+    enabled: Boolean(academicYearId && semester && rombelId),
+  });
+  const subjectOptions = useQuery<SubjectOption[]>({
+    queryKey: ["erapor", "subjects", academicYearId, rombelId, semester],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/subjects", {
+          params: {
+            academic_year_id: academicYearId,
+            rombel_id: rombelId,
+            semester,
+          },
+        })
+      ).data,
+    enabled: Boolean(academicYearId && rombelId),
+  });
+  const cardQuery = useQuery<ReportCard>({
+    queryKey: ["erapor", "card", studentId, academicYearId, semester],
+    queryFn: async () =>
+      (
+        await api.get(`/erapor/cards/${studentId}`, {
+          params: { academic_year_id: academicYearId, semester },
+        })
+      ).data,
+    enabled: Boolean(studentId && academicYearId && semester),
+    retry: false,
+  });
+  const masterExtracurriculars = useQuery<{ items: MasterExtracurricular[] }>({
+    queryKey: ["erapor", "extracurriculars", academicYearId],
+    queryFn: async () =>
+      (
+        await api.get("/management/extracurriculars", {
+          params: { academic_year_id: academicYearId, page: 1, limit: 100 },
+        })
+      ).data,
+    enabled: Boolean(academicYearId),
+  });
+  const cardNotFound =
+    cardQuery.isError && (cardQuery.error as { response?: { status?: number } })?.response?.status === 404;
+  const selectedStudent = students.data?.find((student) => student.id === studentId);
+
+  useEffect(() => {
+    if (!router.isReady || queryInitialised.current) return;
+    queryInitialised.current = true;
+    const year = router.query.academic_year_id;
+    const term = router.query.semester;
+    const rombel = router.query.rombel_id;
+    if (typeof year === "string" && year) setAcademicYearId(year);
+    if (term === "GANJIL" || term === "GENAP") setSemester(term);
+    if (typeof rombel === "string" && rombel) setRombelId(rombel);
+  }, [router.isReady, router.query]);
+
+  useEffect(() => {
+    if (academicYearId || !years.data?.length) return;
+    const active = years.data.find((year) => year.is_active);
+    setAcademicYearId(active?.id || years.data[0].id);
+  }, [academicYearId, years.data]);
+
+  useEffect(() => {
+    if (!rombels.data?.length) {
+      setRombelId("");
+      return;
+    }
+    if (!rombels.data.some((rombel) => rombel.id === rombelId)) {
+      setRombelId(rombels.data[0].id);
+    }
+  }, [rombels.data, rombelId]);
+
+  useEffect(() => {
+    if (cardQuery.data) setForm(formFromCard(cardQuery.data));
+    else if (cardNotFound) setForm(emptyForm(profile.data?.grading_mode || "K13"));
+  }, [cardQuery.data, cardNotFound]);
+
+  useEffect(() => {
+    const masters = masterExtracurriculars.data?.items;
+    if (!masters) return;
+    setForm((current) => {
+      const cardRows = cardQuery.data?.extracurriculars ?? current.extracurriculars;
+      const existing = new Map(
+        cardRows.map((row) => [row.extracurricular_id, row] as const),
+      );
+      const rows = masters
+        .filter((master) => master.is_active || existing.has(master.id))
+        .map((master) =>
+          existing.get(master.id) ?? {
+            extracurricular_id: master.id,
+            name: master.name,
+            score: null,
+            description: null,
+            sort_order: master.sort_order,
+          },
+        );
+      const known = new Set(rows.map((row) => row.extracurricular_id));
+      const extras = cardRows.filter(
+        (row) => !row.extracurricular_id || !known.has(row.extracurricular_id),
+      );
+      return { ...current, extracurriculars: [...rows, ...extras] };
+    });
+  }, [masterExtracurriculars.data, cardQuery.data]);
+
+  const mode = form.grading_mode;
+  const headmasterName =
+    cardQuery.data?.headmaster_name || profile.data?.current_headmaster_name || null;
+
+  const cardsByStudent = useMemo(
+    () => new Map((cards.data?.items || []).map((card) => [card.student_id, card])),
+    [cards.data],
+  );
+
+  const visibleStudents = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return (students.data || []).filter((student) => {
+      if (needle) {
+        const haystack = `${student.full_name} ${student.nisn || ""}`.toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      const card = cardsByStudent.get(student.id);
+      if (statusFilter && card?.status !== statusFilter) return false;
+      return true;
+    });
+  }, [students.data, cardsByStudent, search, statusFilter]);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        rombel_id: rombelId,
+        grading_mode: form.grading_mode,
+        homeroom_notes: form.homeroom_notes || null,
+        sick_days: Number(form.sick_days || 0),
+        permission_days: Number(form.permission_days || 0),
+        absent_days: Number(form.absent_days || 0),
+        behavior_score: form.behavior_score || null,
+        diligence_score: form.diligence_score || null,
+        neatness_score: form.neatness_score || null,
+        extracurriculars: form.extracurriculars
+          .filter((item) => item.extracurricular_id)
+          .map((item) => ({
+            extracurricular_id: item.extracurricular_id,
+            score: item.score || null,
+            description: item.description || null,
+          })),
+        subjects: form.subjects.map((row) => ({
+          subject_id: row.subject_id,
+          ...(mode === "MERDEKA" || mode === "KKM"
+            ? { final_score: numberOrNull(row.finalInput) }
+            : {
+                knowledge_score: numberOrNull(row.knowledge),
+                skills_score: numberOrNull(row.skills),
+              }),
+          ...(mode === "KKM" ? { kkm: numberOrNull(row.kkm) } : {}),
+          description: row.description.trim() || null,
+        })),
+      };
+      return (
+        await api.put(`/erapor/cards/${studentId}`, payload, {
+          params: { academic_year_id: academicYearId, semester },
+        })
+      ).data as ReportCard;
+    },
+    onSuccess: async (card) => {
+      queryClient.setQueryData(
+        ["erapor", "card", studentId, academicYearId, semester],
+        card,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      setToast({
+        title: "Rapor disimpan",
+        message: "Data rapor berhasil disimpan.",
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal menyimpan",
+        message: errorMessage(error, "Rapor gagal disimpan. Periksa kembali input."),
+        variant: "error",
+      }),
+  });
+
+  const finalize = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post(`/erapor/cards/${studentId}/finalize`, null, {
+          params: { academic_year_id: academicYearId, semester },
+        })
+      ).data as ReportCard,
+    onSuccess: async (card) => {
+      queryClient.setQueryData(
+        ["erapor", "card", studentId, academicYearId, semester],
+        card,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      setToast({
+        title: "Rapor difinalisasi",
+        message: "Rapor terkunci. Gunakan buka kembali untuk mengubah.",
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal finalisasi",
+        message: errorMessage(error, "Rapor belum lengkap."),
+        variant: "error",
+      }),
+  });
+
+  const reopen = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post(`/erapor/cards/${studentId}/reopen`, null, {
+          params: { academic_year_id: academicYearId, semester },
+        })
+      ).data as ReportCard,
+    onSuccess: async (card) => {
+      queryClient.setQueryData(
+        ["erapor", "card", studentId, academicYearId, semester],
+        card,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      setToast({
+        title: "Rapor dibuka",
+        message: "Rapor dapat diedit kembali.",
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal membuka rapor",
+        message: errorMessage(error, "Rapor gagal dibuka kembali."),
+        variant: "error",
+      }),
+  });
+
+  async function downloadBatch() {
+    try {
+      const response = await api.post(
+        "/erapor/batch-pdf",
+        {
+          academic_year_id: academicYearId,
+          semester,
+          rombel_id: rombelId,
+        },
+        { responseType: "blob" },
+      );
+      const url = URL.createObjectURL(response.data);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "rapor-batch.pdf";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setToast({
+        title: "Gagal mengunduh",
+        message: errorMessage(error, "PDF batch gagal diunduh."),
+        variant: "error",
+      });
+    }
+  }
+
+  async function downloadPdf() {
+    try {
+      const response = await api.get(`/erapor/cards/${studentId}/pdf`, {
+        params: { academic_year_id: academicYearId, semester },
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(response.data);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `rapor-${selectedStudent?.nisn || studentId}.pdf`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setToast({
+        title: "Gagal mengunduh",
+        message: errorMessage(error, "PDF rapor gagal diunduh."),
+        variant: "error",
+      });
+    }
+  }
+
+  function updateField(key: keyof CardForm, value: string) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateSubject(index: number, key: keyof CardSubjectRow, value: string) {
+    setForm((current) => ({
+      ...current,
+      subjects: current.subjects.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, [key]: value } : row,
+      ),
+    }));
+  }
+
+  function addSubject() {
+    const option = subjectOptions.data?.find((subject) => subject.id === addSubjectId);
+    if (!option) return;
+    if (form.subjects.some((subject) => subject.subject_id === option.id)) {
+      setToast({
+        title: "Mapel sudah ada",
+        message: "Mata pelajaran tersebut sudah ada di rapor.",
+        variant: "error",
+      });
+      return;
+    }
+    setForm((current) => ({
+      ...current,
+      subjects: [
+        ...current.subjects,
+        {
+          subject_id: option.id,
+          name: option.name,
+          kkm: option.default_kkm === null ? "" : String(option.default_kkm),
+          knowledge: "",
+          skills: "",
+          finalInput: "",
+          finalScore: null,
+          predicate: null,
+          description: "",
+        },
+      ],
+    }));
+    setAddSubjectId("");
+  }
+
+  function removeSubject(index: number) {
+    setForm((current) => ({
+      ...current,
+      subjects: current.subjects.filter((_, rowIndex) => rowIndex !== index),
+    }));
+  }
+
+  function updateExtracurricular(
+    index: number,
+    key: "score" | "description",
+    value: string,
+  ) {
+    setForm((current) => ({
+      ...current,
+      extracurriculars: current.extracurriculars.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [key]: value } : item,
+      ),
+    }));
+  }
+
+  function updateMode(value: GradingMode) {
+    setForm((current) => ({
+      ...current,
+      grading_mode: value,
+      subjects: current.subjects.map((row) => {
+        const final = displayFinal(row, current.grading_mode);
+        const finalText = final === null ? "" : String(final);
+        if (value === "K13") {
+          return {
+            ...row,
+            knowledge: finalText || row.knowledge,
+            skills: finalText || row.skills,
+          };
+        }
+        return { ...row, finalInput: finalText || row.finalInput };
+      }),
+    }));
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate();
+  }
+
+  function openStudent(id: string) {
+    setAddSubjectId("");
+    router.push({
+      pathname: "/erapor/rapor",
+      query: {
+        academic_year_id: academicYearId,
+        semester,
+        rombel_id: rombelId,
+        student_id: id,
+      },
+    });
+  }
+
+  function closeEditor() {
+    router.push({
+      pathname: "/erapor/rapor",
+      query: { academic_year_id: academicYearId, semester, rombel_id: rombelId },
+    });
+  }
+
+  function applyFilters(event: FormEvent) {
+    event.preventDefault();
+    setAcademicYearId(draftFilters.academicYearId);
+    setSemester(draftFilters.semester);
+    setRombelId(draftFilters.rombelId);
+    setStatusFilter(draftFilters.status);
+    setSearch(draftFilters.search);
+    setFilterOpen(false);
+  }
+
+  function openFilters() {
+    setDraftFilters({
+      academicYearId,
+      semester,
+      rombelId,
+      status: statusFilter,
+      search,
+    });
+    setFilterOpen(true);
+  }
+
+  return (
+    <AdminLayout
+      adminOnly
+      title="Rapor Siswa"
+      description="Lihat dan edit rapor siswa per semester, lalu finalisasi dan cetak PDF."
+    >
+      {toast && (
+        <Toast
+          title={toast.title}
+          message={toast.message}
+          variant={toast.variant}
+          onClose={() => setToast(null)}
+        />
+      )}
+
+      {!editorOpen ? (
+        <div className="erapor-page">
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">DAFTAR RAPOR</p>
+                <h3>{rombelId ? "Rapor kelas" : "Pilih kelas"}</h3>
+              </div>
+              <div className="toolbar">
+                <button type="button" className="button-with-icon" onClick={downloadBatch}>
+                  <Download size={16} aria-hidden="true" />
+                  Batch PDF
+                </button>
+                <button type="button" className="button-with-icon" onClick={openFilters}>
+                  <SlidersHorizontal size={16} aria-hidden="true" />
+                  Filter
+                </button>
+              </div>
+            </div>
+            <p className="erapor-context-summary">
+              {years.data?.find((year) => year.id === academicYearId)?.year_name || "-"} ·{" "}
+              {semester === "GANJIL" ? "Ganjil" : "Genap"} ·{" "}
+              {rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "Semua kelas"}
+            </p>
+            <div className="erapor-table-wrap">
+              <table className="reports-table">
+                <thead>
+                  <tr>
+                    <th>Nama</th>
+                    <th>NISN</th>
+                    <th>Rata-rata</th>
+                    <th>Mapel</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleStudents.map((student) => {
+                    const card = cardsByStudent.get(student.id);
+                    return (
+                      <tr key={student.id}>
+                        <td data-label="Nama">{student.full_name}</td>
+                        <td data-label="NISN">{student.nisn || "-"}</td>
+                        <td data-label="Rata-rata">{card?.average_score ?? "-"}</td>
+                        <td data-label="Mapel">{card?.subject_count ?? 0}</td>
+                        <td data-label="Status">{card?.status || "BELUM ADA"}</td>
+                        <td data-label="Aksi">
+                          <button
+                            type="button"
+                            className="button-with-icon"
+                            onClick={() => openStudent(student.id)}
+                          >
+                            Buka
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!visibleStudents.length && (
+                <p className="muted">Tidak ada siswa yang sesuai filter.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <form className="erapor-page" onSubmit={submit}>
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <button type="button" className="button-with-icon erapor-back" onClick={closeEditor}>
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  Daftar
+                </button>
+                <p className="eyebrow">EDITOR RAPOR</p>
+                <h3>{cardQuery.data?.student_name || selectedStudent?.full_name || "Rapor Siswa"}</h3>
+              </div>
+              <div className="toolbar">
+                <button
+                  type="button"
+                  className="button-with-icon"
+                  onClick={downloadPdf}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  PDF
+                </button>
+                <button type="submit" className="button-with-icon" disabled={save.isPending}>
+                  <Save size={16} aria-hidden="true" />
+                  {save.isPending ? "Menyimpan..." : "Simpan"}
+                </button>
+              </div>
+            </div>
+            <p className="erapor-context-summary">
+              {years.data?.find((year) => year.id === academicYearId)?.year_name || "-"} ·{" "}
+              {semester === "GANJIL" ? "Ganjil" : "Genap"} ·{" "}
+              {cardQuery.data?.rombel_name || rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "-"}
+            </p>
+            <p className={`erapor-headmaster-note ${headmasterName ? "" : "warning"}`}>
+              Kepala Sekolah: <strong>{headmasterName || "Belum diatur"}</strong>
+            </p>
+            <div className="erapor-readonly-summary">
+              <span>
+                Orang tua/wali:{" "}
+                <strong>
+                  {cardQuery.data?.parent_name ||
+                    selectedStudent?.parent_name ||
+                    "-"}
+                </strong>{" "}
+                <em>(dari data siswa)</em>
+              </span>
+              <span>
+                Tempat rapor:{" "}
+                <strong>
+                  {cardQuery.data?.report_place ||
+                    profile.data?.school_report_place ||
+                    "-"}
+                </strong>{" "}
+                <em>(dari Konfigurasi Sekolah)</em>
+              </span>
+              <span>
+                Tanggal rapor:{" "}
+                <strong>
+                  {cardQuery.data?.report_date
+                    ? displayDate(cardQuery.data.report_date)
+                    : "Ditentukan saat finalisasi"}
+                </strong>
+              </span>
+            </div>
+            {cardQuery.isPending && <p className="muted">Memuat rapor...</p>}
+            {cardQuery.isError && !cardNotFound && (
+              <p className="error" role="alert">Rapor gagal dimuat.</p>
+            )}
+            {cardNotFound && (
+              <div className="erapor-new-card">
+                <p>
+                  Rapor belum dibuat. Isi data lalu simpan untuk membuat rapor baru.
+                </p>
+                <p className="muted">
+                  Siswa: {selectedStudent?.full_name || studentId} · Rombel:{" "}
+                  {rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "-"}
+                </p>
+              </div>
+            )}
+            {!cardQuery.isPending && !cardQuery.isError && (cardQuery.data || cardNotFound) && (
+              <div className="erapor-form-grid">
+                <label>
+                  <span>Mode rapor</span>
+                  <select
+                    aria-label="Mode rapor"
+                    value={form.grading_mode}
+                    disabled={cardQuery.data?.status === "FINAL"}
+                    onChange={(event) => updateMode(event.target.value as GradingMode)}
+                  >
+                    <option value="KKM">KKM</option>
+                    <option value="K13">K13 (Pengetahuan/Keterampilan)</option>
+                    <option value="MERDEKA">Kurikulum Merdeka</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Sakit</span>
+                  <input
+                    aria-label="Sakit"
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={form.sick_days}
+                    onChange={(event) => updateField("sick_days", event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Izin</span>
+                  <input
+                    aria-label="Izin"
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={form.permission_days}
+                    onChange={(event) => updateField("permission_days", event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Alpa</span>
+                  <input
+                    aria-label="Alpa"
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={form.absent_days}
+                    onChange={(event) => updateField("absent_days", event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Kelakuan</span>
+                  <input
+                    aria-label="Nilai kelakuan"
+                    value={form.behavior_score}
+                    onChange={(event) => updateField("behavior_score", event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Kerajinan</span>
+                  <input
+                    aria-label="Nilai kerajinan"
+                    value={form.diligence_score}
+                    onChange={(event) => updateField("diligence_score", event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Kerapian</span>
+                  <input
+                    aria-label="Nilai kerapian"
+                    value={form.neatness_score}
+                    onChange={(event) => updateField("neatness_score", event.target.value)}
+                  />
+                </label>
+                <label className="resource-form-wide">
+                  <span>Catatan wali kelas</span>
+                  <textarea
+                    aria-label="Catatan wali kelas"
+                    value={form.homeroom_notes}
+                    onChange={(event) => updateField("homeroom_notes", event.target.value)}
+                    rows={3}
+                  />
+                </label>
+              </div>
+            )}
+            {(cardQuery.data || cardNotFound) && (
+              <div className="erapor-subject-toolbar">
+                <div>
+                  <strong>Mata pelajaran</strong>
+                  <span className="muted"> {mode === "KKM" ? "Rapor KKM" : mode === "MERDEKA" ? "Kurikulum Merdeka" : "Kurikulum K13"}</span>
+                </div>
+                <div className="toolbar">
+                  <select
+                    aria-label="Tambah mata pelajaran"
+                    value={addSubjectId}
+                    onChange={(event) => setAddSubjectId(event.target.value)}
+                  >
+                    <option value="">Pilih mapel...</option>
+                    {subjectOptions.data
+                      ?.filter(
+                        (subject) =>
+                          !form.subjects.some((row) => row.subject_id === subject.id),
+                      )
+                      .map((subject) => (
+                        <option key={subject.id} value={subject.id}>
+                          {subject.name}
+                        </option>
+                      ))}
+                  </select>
+                  <button type="button" className="button-with-icon" onClick={addSubject}>
+                    <Plus size={16} aria-hidden="true" />
+                    Tambah
+                  </button>
+                </div>
+              </div>
+            )}
+            {(cardQuery.data || cardNotFound) && (
+              <div className="erapor-table-wrap">
+                <table className="reports-table erapor-subject-table">
+                  <thead>
+                    <tr>
+                      <th>Mata Pelajaran</th>
+                      {mode === "KKM" ? (
+                        <>
+                          <th>KKM</th>
+                          <th>Nilai</th>
+                        </>
+                      ) : mode === "MERDEKA" ? (
+                        <th>Nilai Akhir</th>
+                      ) : (
+                        <>
+                          <th>Pengetahuan</th>
+                          <th>Keterampilan</th>
+                          <th>Nilai Akhir</th>
+                        </>
+                      )}
+                      {mode !== "KKM" && <th>Predikat</th>}
+                      <th>Deskripsi</th>
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {form.subjects.map((row, index) => {
+                      const final = displayFinal(row, mode);
+                      const predicate = displayPredicate(final);
+                      return (
+                        <tr key={row.subject_id}>
+                          <td data-label="Mata Pelajaran">{row.name}</td>
+                          {mode === "KKM" ? (
+                            <>
+                              <td data-label="KKM">
+                                <input
+                                  aria-label={`KKM ${row.name}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step="0.01"
+                                  value={row.kkm}
+                                  onChange={(event) =>
+                                    updateSubject(index, "kkm", event.target.value)
+                                  }
+                                />
+                              </td>
+                              <td data-label="Nilai">
+                                <input
+                                  aria-label={`Nilai ${row.name}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step="0.01"
+                                  value={row.finalInput}
+                                  onChange={(event) =>
+                                    updateSubject(index, "finalInput", event.target.value)
+                                  }
+                                />
+                              </td>
+                            </>
+                          ) : mode === "MERDEKA" ? (
+                            <td data-label="Nilai Akhir">
+                              <input
+                                aria-label={`Nilai akhir ${row.name}`}
+                                type="number"
+                                min={0}
+                                max={100}
+                                step="0.01"
+                                value={row.finalInput}
+                                onChange={(event) =>
+                                  updateSubject(index, "finalInput", event.target.value)
+                                }
+                              />
+                            </td>
+                          ) : (
+                            <>
+                              <td data-label="Pengetahuan">
+                                <input
+                                  aria-label={`Pengetahuan ${row.name}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step="0.01"
+                                  value={row.knowledge}
+                                  onChange={(event) =>
+                                    updateSubject(index, "knowledge", event.target.value)
+                                  }
+                                />
+                              </td>
+                              <td data-label="Keterampilan">
+                                <input
+                                  aria-label={`Keterampilan ${row.name}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step="0.01"
+                                  value={row.skills}
+                                  onChange={(event) =>
+                                    updateSubject(index, "skills", event.target.value)
+                                  }
+                                />
+                              </td>
+                              <td data-label="Nilai Akhir">{final ?? "-"}</td>
+                            </>
+                          )}
+                          {mode !== "KKM" && (
+                            <td data-label="Predikat">{predicate || "-"}</td>
+                          )}
+                          <td data-label="Deskripsi">
+                            <input
+                              aria-label={`Deskripsi ${row.name}`}
+                              value={row.description}
+                              onChange={(event) =>
+                                updateSubject(index, "description", event.target.value)
+                              }
+                            />
+                          </td>
+                          <td data-label="Aksi">
+                            <button
+                              type="button"
+                              className="button-with-icon"
+                              aria-label={`Hapus ${row.name}`}
+                              onClick={() => removeSubject(index)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {!form.subjects.length && (
+                  <p className="muted">Belum ada mata pelajaran. Tambahkan dari pilihan di atas.</p>
+                )}
+              </div>
+            )}
+            {(cardQuery.data || cardNotFound) && (
+              <>
+                <div className="erapor-subject-toolbar">
+                  <div>
+                    <strong>Ekstrakurikuler</strong>
+                    <span className="muted">
+                      {" "}Daftar dari Master Data untuk tahun ajaran ini; nilai dan keterangan opsional
+                    </span>
+                  </div>
+                </div>
+                <div className="erapor-table-wrap">
+                  <table className="reports-table erapor-subject-table">
+                    <thead>
+                      <tr>
+                        <th>Kegiatan</th>
+                        <th>Nilai</th>
+                        <th>Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {form.extracurriculars.map((item, index) => (
+                        <tr key={item.extracurricular_id || `extra-${index}`}>
+                          <td data-label="Kegiatan">{item.name}</td>
+                          <td data-label="Nilai">
+                            <input
+                              aria-label={`Nilai ekstrakurikuler ${item.name}`}
+                              value={item.score || ""}
+                              onChange={(event) =>
+                                updateExtracurricular(index, "score", event.target.value)
+                              }
+                              placeholder="B"
+                            />
+                          </td>
+                          <td data-label="Keterangan">
+                            <input
+                              aria-label={`Keterangan ekstrakurikuler ${item.name}`}
+                              value={item.description || ""}
+                              onChange={(event) =>
+                                updateExtracurricular(index, "description", event.target.value)
+                              }
+                              placeholder="Aktif dalam kegiatan ekstrakurikuler ini"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!form.extracurriculars.length && (
+                    <p className="muted">Belum ada ekskul untuk tahun ajaran ini.</p>
+                  )}
+                </div>
+              </>
+            )}
+            {cardQuery.data && (
+              <p className="erapor-summary-line">
+                Total: <strong>{cardQuery.data.total_score ?? "-"}</strong> · Rata-rata:{" "}
+                <strong>{cardQuery.data.average_score ?? "-"}</strong> · Peringkat:{" "}
+                <strong>
+                  {cardQuery.data.class_rank ?? "-"} dari {cardQuery.data.class_size ?? "-"}
+                </strong>
+              </p>
+            )}
+            {cardQuery.data && (
+              <div className="toolbar erapor-finalize-bar">
+                {cardQuery.data.status === "FINAL" ? (
+                  <button
+                    type="button"
+                    className="button-with-icon"
+                    disabled={reopen.isPending}
+                    onClick={() => reopen.mutate()}
+                  >
+                    {reopen.isPending ? "Membuka..." : "Buka Kembali Rapor"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="button-with-icon"
+                    disabled={finalize.isPending}
+                    onClick={() => {
+                      if (window.confirm("Finalisasi rapor? Setelah final, rapor terkunci.")) {
+                        finalize.mutate();
+                      }
+                    }}
+                  >
+                    {finalize.isPending ? "Memfinalisasi..." : "Finalisasi Rapor"}
+                  </button>
+                )}
+                <span className="erapor-status-label">
+                  Status: <strong>{cardQuery.data.status}</strong>
+                </span>
+              </div>
+            )}
+          </section>
+        </form>
+      )}
+
+      <ModalDialog open={filterOpen} title="Filter rapor" onClose={() => setFilterOpen(false)}>
+        <form className="resource-form-grid" onSubmit={applyFilters}>
+          <label>
+            <span>Tahun ajaran</span>
+            <select
+              aria-label="Tahun ajaran"
+              value={draftFilters.academicYearId}
+              onChange={(event) =>
+                setDraftFilters({ ...draftFilters, academicYearId: event.target.value })
+              }
+            >
+              {years.data?.map((year) => (
+                <option key={year.id} value={year.id}>
+                  {year.year_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Semester</span>
+            <select
+              aria-label="Semester"
+              value={draftFilters.semester}
+              onChange={(event) =>
+                setDraftFilters({
+                  ...draftFilters,
+                  semester: event.target.value as Semester,
+                })
+              }
+            >
+              {semesters.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Rombel</span>
+            <select
+              aria-label="Rombel"
+              value={draftFilters.rombelId}
+              onChange={(event) =>
+                setDraftFilters({ ...draftFilters, rombelId: event.target.value })
+              }
+            >
+              {rombels.data?.map((rombel) => (
+                <option key={rombel.id} value={rombel.id}>
+                  {rombel.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Status</span>
+            <select
+              aria-label="Status rapor"
+              value={draftFilters.status}
+              onChange={(event) =>
+                setDraftFilters({ ...draftFilters, status: event.target.value })
+              }
+            >
+              <option value="">Semua status</option>
+              <option value="DRAFT">Draft</option>
+              <option value="FINAL">Final</option>
+            </select>
+          </label>
+          <label className="resource-form-wide">
+            <span>Cari siswa</span>
+            <input
+              aria-label="Cari siswa"
+              value={draftFilters.search}
+              onChange={(event) =>
+                setDraftFilters({ ...draftFilters, search: event.target.value })
+              }
+              placeholder="Nama atau NISN"
+            />
+          </label>
+          <div className="modal-actions resource-form-wide">
+            <button type="button" className="button-with-icon" onClick={() => setFilterOpen(false)}>
+              Batal
+            </button>
+            <button type="submit" className="button-with-icon">
+              Terapkan filter
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+    </AdminLayout>
+  );
+}

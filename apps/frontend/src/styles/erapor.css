@@ -1,0 +1,237 @@
+.erapor-page {
+    display: grid;
+    gap: 18px;
+}
+
+.erapor-page .panel-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.erapor-context {
+    display: grid;
+    gap: 12px;
+}
+
+.erapor-selectors {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.erapor-selectors label,
+.erapor-form-grid label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.erapor-selectors input,
+.erapor-selectors select,
+.erapor-form-grid input,
+.erapor-form-grid textarea,
+.erapor-subject-table input,
+.erapor-grade-table input {
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.erapor-form-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.erapor-form-grid textarea {
+    padding: 10px 12px;
+    resize: vertical;
+}
+
+.erapor-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: #e7edff;
+    color: #2847b8;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.erapor-mode-badge.merdeka {
+    background: #e8f7ef;
+    color: #166534;
+}
+
+.erapor-context-summary {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.erapor-progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.erapor-progress span {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #f5f7fb;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.erapor-table-wrap {
+    overflow-x: auto;
+}
+
+.erapor-grade-table {
+    min-width: 1000px;
+}
+
+.erapor-subject-table {
+    min-width: 860px;
+}
+
+.erapor-subject-table input,
+.erapor-grade-table input {
+    width: 100%;
+    min-width: 90px;
+}
+
+.erapor-subject-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 14px 0 10px;
+}
+
+.erapor-subject-toolbar .toolbar {
+    align-items: center;
+}
+
+.erapor-subject-toolbar select {
+    min-width: 220px;
+}
+
+.erapor-finalize-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e7ef;
+}
+
+.erapor-status-label {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-new-card {
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px dashed #c8d4f0;
+    border-radius: 12px;
+    background: #f7f9fc;
+}
+
+.erapor-new-card p {
+    margin: 0 0 4px;
+}
+
+.erapor-back {
+    margin-bottom: 8px;
+}
+
+.erapor-page .reports-table a {
+    min-height: 36px;
+    text-decoration: none;
+}
+
+@media (max-width: 900px) {
+    .erapor-selectors,
+    .erapor-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .erapor-selectors,
+    .erapor-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .erapor-subject-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .erapor-subject-toolbar select {
+        min-width: 0;
+    }
+}
+
+.erapor-headmaster-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-headmaster-note.warning {
+    color: #b42318;
+}
+
+.erapor-headmaster-note strong {
+    color: var(--ink);
+}
+
+.erapor-mode-badge.kkm {
+    background: #eaf5ef;
+    color: #1e6f56;
+}
+
+.erapor-summary-line {
+    margin: 12px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f7faf8;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-summary-line strong {
+    color: var(--ink);
+}
+
+.erapor-readonly-summary {
+    display: grid;
+    gap: 4px;
+    margin: 10px 0 14px;
+    padding: 10px 12px;
+    border: 1px solid #dce6df;
+    border-radius: 8px;
+    background: #f7faf8;
+    color: var(--ink);
+    font-size: 12px;
+}
+
+.erapor-readonly-summary em {
+    color: var(--muted);
+    font-style: normal;
+}

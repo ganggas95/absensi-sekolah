@@ -1,0 +1,141 @@
+export type Semester = "GANJIL" | "GENAP";
+export type ReportStatus = "DRAFT" | "FINAL";
+export type GradingMode = "K13" | "MERDEKA" | "KKM";
+
+export type ReportCardSubject = {
+  subject_id: string;
+  subject_name: string;
+  category: string;
+  sort_order: number;
+  kkm: number | null;
+  knowledge_score: number | null;
+  skills_score: number | null;
+  final_score: number | null;
+  predicate: string | null;
+  description: string | null;
+};
+
+export type ReportCard = {
+  id: string;
+  academic_year_id: string;
+  semester: Semester;
+  student_id: string;
+  rombel_id: string;
+  student_name: string;
+  nis: string | null;
+  nisn: string | null;
+  class_level: string | null;
+  rombel_name: string;
+  parent_name: string | null;
+  homeroom_teacher_name: string | null;
+  homeroom_teacher_nip: string | null;
+  headmaster_name: string | null;
+  headmaster_nip: string | null;
+  report_place: string | null;
+  grading_mode: GradingMode;
+  report_date: string | null;
+  status: ReportStatus;
+  homeroom_notes: string | null;
+  sick_days: number;
+  permission_days: number;
+  absent_days: number;
+  behavior_score: string | null;
+  diligence_score: string | null;
+  neatness_score: string | null;
+  subjects: ReportCardSubject[];
+  extracurriculars: Extracurricular[];
+  subject_count: number;
+  total_score: number | null;
+  average_score: number | null;
+  class_rank: number | null;
+  class_size: number | null;
+  updated_at: string | null;
+};
+
+export type Extracurricular = {
+  id?: string;
+  extracurricular_id: string | null;
+  name: string;
+  score: string | null;
+  description: string | null;
+  sort_order: number;
+};
+
+export type MasterExtracurricular = {
+  id: string;
+  academic_year_id: string;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+};
+
+export type ReportCardSummary = {
+  card_id: string;
+  student_id: string;
+  student_name: string;
+  nisn: string | null;
+  rombel_name: string;
+  status: ReportStatus;
+  average_score: number | null;
+  subject_count: number;
+  updated_at: string | null;
+};
+
+export type SubjectOption = {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  sort_order: number;
+  default_kkm: number | null;
+  is_active: boolean;
+  in_schedule: boolean;
+  has_grades: boolean;
+};
+
+export type GradeMatrixStudent = {
+  student_id: string;
+  full_name: string;
+  nisn: string | null;
+  card_id: string | null;
+  status: ReportStatus | null;
+  knowledge_score: number | null;
+  skills_score: number | null;
+  final_score: number | null;
+  predicate: string | null;
+  description: string | null;
+};
+
+export type GradeMatrix = {
+  academic_year_id: string;
+  semester: Semester;
+  rombel_id: string;
+  subject_id: string;
+  subject_name: string;
+  kkm: number | null;
+  students: GradeMatrixStudent[];
+};
+
+export type ERaporProfile = {
+  school_name: string;
+  school_short_name: string | null;
+  school_logo_url: string | null;
+  school_address: string | null;
+  school_city: string | null;
+  school_npsn: string | null;
+  grading_mode: GradingMode;
+  predicates: { min: number; label: string }[];
+  batch_limit: number;
+  current_headmaster_name: string | null;
+  school_report_place: string | null;
+};
+
+export type ERaporOverview = {
+  students: number;
+  cards: number;
+  finalized: number;
+  draft: number;
+  subjects_with_grades: number;
+  expected_subjects: number;
+  last_updated: string | null;
+};

@@ -7,6 +7,7 @@ export type AcademicYear = {
 export type Rombel = {
   id: string;
   name: string;
+  class_level?: string | null;
   academic_year_id?: string;
   homeroom_teacher_id?: string;
 };
@@ -37,16 +38,21 @@ export type Subject = {
   id: string;
   code: string;
   name: string;
+  category: "WAJIB" | "PILIHAN" | "MULOK";
+  sort_order: number;
+  default_kkm: number | null;
   is_active: boolean;
 };
 
 export type Student = {
   id: string;
   id_siswa: string;
+  nis: string | null;
   nisn: string | null;
   full_name: string;
   gender?: "L" | "P";
   rombel_id?: string;
+  parent_name?: string | null;
   parent_phone?: string;
   is_active: boolean;
   face_count?: number;

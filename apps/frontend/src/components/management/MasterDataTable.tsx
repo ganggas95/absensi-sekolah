@@ -22,7 +22,9 @@ export default function MasterDataTable({resource, rows, years, onEdit, onRemove
             </> : resource === "teachers" ? <>
                 <th>Nama</th><th>NIP</th><th>Mapel</th>
             </> : resource === "subjects" ? <>
-                <th>Kode</th><th>Mata Pelajaran</th>
+                <th>Kode</th><th>Mata Pelajaran</th><th>Urutan</th>
+            </> : resource === "extracurriculars" ? <>
+                <th>Nama</th><th>Tahun Ajaran</th><th>Urutan</th><th>Status</th>
             </> : resource === "rombels" ? <>
                 <th>Nama</th><th>Tahun Ajaran</th>
             </> : <>
@@ -38,6 +40,12 @@ export default function MasterDataTable({resource, rows, years, onEdit, onRemove
                     <td data-label="Mapel">{row.subject_ids?.length || 0} mapel</td>
                 </> : resource === "subjects" ? <>
                     <td data-label="Kode">{row.code}</td><td data-label="Mata Pelajaran">{row.name}</td>
+                    <td data-label="Urutan">{row.sort_order}</td>
+                </> : resource === "extracurriculars" ? <>
+                    <td data-label="Nama">{row.name}</td>
+                    <td data-label="Tahun Ajaran">{years?.find((year) => year.id === row.academic_year_id)?.year_name || "-"}</td>
+                    <td data-label="Urutan">{row.sort_order}</td>
+                    <td data-label="Status">{row.is_active ? "Aktif" : "Tidak aktif"}</td>
                 </> : resource === "rombels" ? <>
                     <td data-label="Nama">{row.name}</td>
                     <td data-label="Tahun Ajaran">{years?.find((year) => year.id === row.academic_year_id)?.year_name || "-"}</td>

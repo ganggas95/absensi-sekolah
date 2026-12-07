@@ -11,9 +11,13 @@ import {
     UserRound,
 } from "lucide-react";
 import { api } from "../services/api";
+import ModalDialog from "../components/ModalDialog";
+import { useSchoolProfile } from "../hooks/useSchoolProfile";
 
 export default function Login() {
     const router = useRouter();
+    const school = useSchoolProfile();
+    const [profileOpen, setProfileOpen] = useState(false);
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -36,15 +40,16 @@ export default function Login() {
     }
 
     return (
+        <>
         <main className="login-page">
             <section className="login-showcase">
                 <div className="login-brand">
                     <span className="login-brand-mark">
-                        <img src="/logo.png" alt="Logo SMPI Bina Cendekia Aqwam" />
+                        <img src={school.logoUrl} alt={`Logo ${school.name}`} />
                     </span>
                     <span>
-                        <strong>SMPI</strong>
-                        <small>Bina Cendekia Aqwam</small>
+                        <strong>{school.shortName}</strong>
+                        <small>{school.name}</small>
                     </span>
                 </div>
 
@@ -72,14 +77,17 @@ export default function Login() {
                     </div>
                 </div>
 
-                <p className="login-showcase-footer">Absensi Siswa SMPI · Bina Cendekia Aqwam</p>
+                <p className="login-showcase-footer">Absensi Siswa {school.name}</p>
+                <button type="button" className="login-profile-link" onClick={() => setProfileOpen(true)}>
+                    Profil Sekolah
+                </button>
             </section>
 
             <section className="login-form-area">
                 <form className="login-card" onSubmit={submit}>
                     <div className="login-form-heading">
                         <span className="login-mobile-mark">
-                            <img src="/logo.png" alt="Logo SMPI Bina Cendekia Aqwam" />
+                            <img src={school.logoUrl} alt={`Logo ${school.name}`} />
                         </span>
                         <p className="eyebrow">SELAMAT DATANG</p>
                         <h2>Masuk ke akun Anda</h2>
@@ -147,5 +155,21 @@ export default function Login() {
                 </form>
             </section>
         </main>
+        <ModalDialog open={profileOpen} title="Profil Sekolah" onClose={() => setProfileOpen(false)}>
+            <div className="school-public-modal">
+                <img src={school.logoUrl} alt={`Logo ${school.name}`} />
+                <h3>{school.name}</h3>
+                <p>{school.profile?.address || "Alamat belum diisi"}{school.profile?.city ? `, ${school.profile.city}` : ""}</p>
+                <p>NPSN: {school.profile?.npsn || "-"}</p>
+                {school.profile?.current_headmaster && (
+                    <p>Kepala Sekolah: {school.profile.current_headmaster.name}</p>
+                )}
+                <h4>Visi</h4>
+                <p>{school.profile?.vision || "-"}</p>
+                <h4>Misi</h4>
+                <p className="school-mission-text">{school.profile?.mission || "-"}</p>
+            </div>
+        </ModalDialog>
+        </>
     );
 }

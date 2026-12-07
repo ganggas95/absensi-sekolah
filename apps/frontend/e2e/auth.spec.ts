@@ -10,7 +10,7 @@ async function login(page: import("@playwright/test").Page, username = "e2e-admi
 
 test("root entry offers login and attendance", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Absensi Siswa SMPI" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Absensi Siswa" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Masuk" })).toHaveAttribute("href", "/login");
   await expect(page.getByRole("link", { name: "Buka absensi" })).toHaveAttribute("href", "/attendance");
 });
@@ -40,6 +40,10 @@ test("guru sees attendance navigation and is redirected away from admin pages", 
   await expect(page.getByRole("heading", { name: "Absensi Harian" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Master Data" })).toHaveCount(0);
   await page.goto("/cards");
+  await expect(page).toHaveURL(/\/attendance$/);
+  await page.goto("/erapor");
+  await expect(page).toHaveURL(/\/attendance$/);
+  await page.goto("/management/school-profile");
   await expect(page).toHaveURL(/\/attendance$/);
 });
 

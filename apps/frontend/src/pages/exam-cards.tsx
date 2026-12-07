@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Download, Eye, Printer } from "lucide-react";
 import AdminLayout from "../components/AdminLayout";
+import { useSchoolProfile } from "../hooks/useSchoolProfile";
 import StudentPhoto from "../components/StudentPhoto";
 import { api } from "../services/api";
 import type { AcademicYear, ExamCardPreview, ExamPeriod, Rombel, Student } from "../types";
@@ -30,6 +31,7 @@ function errorMessage(error: unknown): string {
 }
 
 export default function ExamCardsPage() {
+  const school = useSchoolProfile();
   const [yearId, setYearId] = useState("");
   const [periodId, setPeriodId] = useState("");
   const [rombelId, setRombelId] = useState("");
@@ -273,8 +275,8 @@ export default function ExamCardsPage() {
               <>
                 <article className="student-card-preview">
                   <header>
-                    <img className="student-card-logo" src="/logo.png" alt="Logo SMPI Bina Cendekia Aqwam" />
-                    <div><strong>SMPI BINA CENDEKIA AQWAM</strong><span>KARTU {preview.data.exam_name.toUpperCase()} · {preview.data.academic_year_name}</span></div>
+                    <img className="student-card-logo" src={school.logoUrl} alt={`Logo ${school.name}`} />
+                    <div><strong>{school.name.toUpperCase()}</strong><span>KARTU {preview.data.exam_name.toUpperCase()} · {preview.data.academic_year_name}</span></div>
                   </header>
                   <div className="student-card-body">
                     <StudentPhoto

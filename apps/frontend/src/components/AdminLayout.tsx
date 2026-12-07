@@ -2,6 +2,7 @@ import {ReactNode, useEffect, useState} from "react";
 import {useRouter} from "next/router";
 import Link from "next/link";
 import {api} from "../services/api";
+import {useSchoolProfile} from "../hooks/useSchoolProfile";
 import type {User} from "../types";
 import {
     Bell,
@@ -9,6 +10,8 @@ import {
     CalendarDays,
     CheckSquare,
     ChevronRight,
+    ClipboardList,
+    School,
     Database,
     FileText,
     GraduationCap,
@@ -17,6 +20,7 @@ import {
     Menu,
     ScanFace,
     Settings,
+    Trophy,
     UserCheck,
     Users,
     UserRound,
@@ -36,8 +40,10 @@ const adminNav: NavEntry[] = [
             {label: "User", href: "/management/users", icon: Users},
             {label: "Guru", href: "/management/teachers", icon: UserRound},
             {label: "Mata Pelajaran", href: "/management/subjects", icon: BookOpen},
+            {label: "Ekstrakurikuler", href: "/management/extracurriculars", icon: Trophy},
             {label: "Rombel", href: "/management/rombels", icon: Database},
             {label: "Siswa", href: "/management/students", icon: GraduationCap},
+            {label: "Konfigurasi Sekolah", href: "/management/school-profile", icon: School},
             {label: "Tes Wajah", href: "/management/face-testing", icon: ScanFace},
         ]
     },
@@ -57,6 +63,12 @@ const adminNav: NavEntry[] = [
         ]
     },
     {
+        label: "E-Rapor", icon: FileText, children: [
+            {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Rapor Siswa", href: "/erapor/rapor", icon: FileText},
+        ]
+    },
+    {
         label: "Data Kartu", icon: GraduationCap, children: [
             {label: "Kartu Pelajar", href: "/cards", icon: GraduationCap},
             {label: "Kartu Ujian", href: "/exam-cards", icon: GraduationCap},
@@ -68,6 +80,7 @@ const adminNav: NavEntry[] = [
 
 export default function AdminLayout({children, title, description, adminOnly = false}: AdminLayoutProps) {
     const router = useRouter();
+    const school = useSchoolProfile();
     const [user, setUser] = useState<User | null>(null);
     const [ready, setReady] = useState(false);
     const [open, setOpen] = useState(false);
@@ -129,8 +142,8 @@ export default function AdminLayout({children, title, description, adminOnly = f
         {open && <button className="sidebar-backdrop" aria-label="Tutup menu" onClick={() => setOpen(false)}/>}
         <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
             <div className="sidebar-brand">
-                <div className="brand-mark"><img src="/logo.png" alt="Logo SMPI Bina Cendekia Aqwam"/></div>
-                <div><strong>SMPI</strong><span>Bina Cendekia Aqwam</span></div>
+                <div className="brand-mark"><img src={school.logoUrl} alt={`Logo ${school.name}`}/></div>
+                <div><strong>{school.shortName}</strong><span>{school.name}</span></div>
                 <button className="icon-button mobile-only" aria-label="Tutup menu" onClick={() => setOpen(false)}><X
                     size={20}/></button>
             </div>
