@@ -78,7 +78,10 @@ def create_qr_data_url(student_id: str) -> str:
 
 
 def create_cards_pdf(
-    students: list[Student], exam: ExamCardDetails | None = None
+    students: list[Student],
+    exam: ExamCardDetails | None = None,
+    school_name: str = "SMPI BINA CENDEKIA AQWAM",
+    logo_path: Path = LOGO_PATH,
 ) -> bytes:
     output = BytesIO()
     document = canvas.Canvas(
@@ -86,9 +89,9 @@ def create_cards_pdf(
     )
 
     for student in students:
-        _draw_front(document, student, exam)
+        _draw_front(document, student, exam, school_name, logo_path)
         document.showPage()
-        _draw_back(document, student, exam)
+        _draw_back(document, student, exam, school_name, logo_path)
         document.showPage()
 
     document.save()
@@ -96,14 +99,18 @@ def create_cards_pdf(
 
 
 def _draw_front(
-    document: canvas.Canvas, student: Student, exam: ExamCardDetails | None = None
+    document: canvas.Canvas,
+    student: Student,
+    exam: ExamCardDetails | None = None,
+    school_name: str = "SMPI BINA CENDEKIA AQWAM",
+    logo_path: Path = LOGO_PATH,
 ) -> None:
     document.setFillColor(CANVAS)
     document.rect(0, 0, CARD_WIDTH, CARD_HEIGHT, fill=1, stroke=0)
     document.setFillColor(NAVY)
     document.rect(0, CARD_HEIGHT - 17 * mm, CARD_WIDTH, 17 * mm, fill=1, stroke=0)
     document.drawImage(
-        ImageReader(LOGO_PATH),
+        ImageReader(logo_path),
         5 * mm,
         CARD_HEIGHT - 14 * mm,
         width=11 * mm,
@@ -115,7 +122,7 @@ def _draw_front(
 
     document.setFillColor(white)
     document.setFont("Helvetica-Bold", 8)
-    document.drawString(19 * mm, CARD_HEIGHT - 8 * mm, "SMPI BINA CENDEKIA AQWAM")
+    document.drawString(19 * mm, CARD_HEIGHT - 8 * mm, school_name.upper())
     document.setFont("Helvetica", 6 if exam is None else 5.5)
     document.drawString(
         19 * mm,
@@ -192,7 +199,11 @@ def _draw_front(
 
 
 def _draw_back(
-    document: canvas.Canvas, student: Student, exam: ExamCardDetails | None = None
+    document: canvas.Canvas,
+    student: Student,
+    exam: ExamCardDetails | None = None,
+    school_name: str = "SMPI BINA CENDEKIA AQWAM",
+    logo_path: Path = LOGO_PATH,
 ) -> None:
     document.setFillColor(NAVY)
     document.rect(0, 0, CARD_WIDTH, CARD_HEIGHT, fill=1, stroke=0)
@@ -210,7 +221,7 @@ def _draw_back(
     )
     document.setFont("Helvetica", 6)
     document.drawCentredString(
-        CARD_WIDTH / 2, CARD_HEIGHT - 21 * mm, "SMPI BINA CENDEKIA AQWAM"
+        CARD_WIDTH / 2, CARD_HEIGHT - 21 * mm, school_name.upper()
     )
 
     if exam:

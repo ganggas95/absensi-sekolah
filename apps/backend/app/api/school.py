@@ -10,6 +10,9 @@ from app.deps import current_user, require_admin
 from app.models import (
     AcademicYear,
     ExamPeriod,
+    Extracurricular,
+    ReportCard,
+    ReportCardExtracurricular,
     Rombel,
     ScheduleEvent,
     Student,
@@ -20,6 +23,9 @@ from app.schemas import (
     AcademicYearCreate,
     AcademicYearOut,
     AcademicYearUpdate,
+    ExtracurricularCreate,
+    ExtracurricularMasterOut,
+    ExtracurricularUpdate,
     PaginatedResponse,
     RombelCreate,
     RombelOut,
@@ -32,7 +38,9 @@ from app.schemas import (
 router = APIRouter(prefix="/api/v1/management")
 
 
-@router.get("/subjects", response_model=list[SubjectOut] | PaginatedResponse[SubjectOut])
+@router.get(
+    "/subjects", response_model=list[SubjectOut] | PaginatedResponse[SubjectOut]
+)
 def list_subjects(
     q: str | None = Query(None, min_length=1, max_length=100),
     is_active: bool | None = None,
@@ -43,10 +51,12 @@ def list_subjects(
 ):
     query = db.query(Subject)
     if q and (search := q.strip()):
-        query = query.filter(or_(Subject.code.ilike(f"%{search}%"), Subject.name.ilike(f"%{search}%")))
+        query = query.filter(
+            or_(Subject.code.ilike(f"%{search}%"), Subject.name.ilike(f"%{search}%"))
+        )
     if is_active is not None:
         query = query.filter(Subject.is_active.is_(is_active))
-    query = query.order_by(Subject.name, Subject.id)
+    query = query.order_by(Subject.sort_order, Subject.name, Subject.id)
     return paginate(query, page, limit) if page is not None else query.all()
 
 
@@ -115,6 +125,131 @@ def deactivate_subject(
     if not subject:
         raise HTTPException(status_code=404, detail="Mata Pelajaran tidak ditemukan")
     subject.is_active = False
+    db.commit()
+
+
+@router.get(
+    "/extracurriculars",
+    response_model=list[ExtracurricularMasterOut]
+    | PaginatedResponse[ExtracurricularMasterOut],
+)
+def list_extracurriculars(
+    q: str | None = Query(None, min_length=1, max_length=100),
+    academic_year_id: UUID | None = None,
+    is_active: bool | None = None,
+    page: int | None = Query(None, ge=1),
+    limit: int = Query(10, ge=1, le=100),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Extracurricular)
+    if q and (search := q.strip()):
+        query = query.filter(Extracurricular.name.ilike(f"%{search}%"))
+    if academic_year_id:
+        query = query.filter(Extracurricular.academic_year_id == academic_year_id)
+    if is_active is not None:
+        query = query.filter(Extracurricular.is_active.is_(is_active))
+    query = query.order_by(
+        Extracurricular.academic_year_id,
+        Extracurricular.sort_order,
+        Extracurricular.name,
+        Extracurricular.id,
+    )
+    return paginate(query, page, limit) if page is not None else query.all()
+
+
+def _validate_extracurricular_year(db: Session, academic_year_id: UUID):
+    year = db.get(AcademicYear, academic_year_id)
+    if not year:
+        raise HTTPException(status_code=404, detail="Tahun ajaran tidak ditemukan")
+    return year
+
+
+def _extracurricular_duplicate(
+    db: Session, academic_year_id: UUID, name: str, exclude_id: UUID | None = None
+):
+    query = db.query(Extracurricular).filter(
+        Extracurricular.academic_year_id == academic_year_id,
+        Extracurricular.name == name,
+    )
+    if exclude_id:
+        query = query.filter(Extracurricular.id != exclude_id)
+    return query.first()
+
+
+@router.post(
+    "/extracurriculars", response_model=ExtracurricularMasterOut, status_code=201
+)
+def create_extracurricular(
+    payload: ExtracurricularCreate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    _validate_extracurricular_year(db, payload.academic_year_id)
+    if _extracurricular_duplicate(db, payload.academic_year_id, payload.name):
+        raise HTTPException(
+            status_code=409,
+            detail="Nama ekstrakurikuler sudah digunakan pada tahun ajaran ini",
+        )
+    item = Extracurricular(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.put(
+    "/extracurriculars/{extracurricular_id}", response_model=ExtracurricularMasterOut
+)
+def update_extracurricular(
+    extracurricular_id: UUID,
+    payload: ExtracurricularUpdate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    item = db.get(Extracurricular, extracurricular_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Ekstrakurikuler tidak ditemukan")
+    values = payload.model_dump(exclude_unset=True)
+    target_year = values.get("academic_year_id", item.academic_year_id)
+    target_name = values.get("name", item.name)
+    if (
+        values.get("academic_year_id")
+        and values["academic_year_id"] != item.academic_year_id
+    ):
+        used = (
+            db.query(ReportCardExtracurricular)
+            .filter(ReportCardExtracurricular.extracurricular_id == item.id)
+            .first()
+        )
+        if used:
+            raise HTTPException(
+                status_code=409,
+                detail="Tahun ajaran tidak dapat diubah karena ekskul sudah dipakai rapor",
+            )
+    _validate_extracurricular_year(db, target_year)
+    if _extracurricular_duplicate(db, target_year, target_name, item.id):
+        raise HTTPException(
+            status_code=409,
+            detail="Nama ekstrakurikuler sudah digunakan pada tahun ajaran ini",
+        )
+    for key, value in values.items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/extracurriculars/{extracurricular_id}", status_code=204)
+def deactivate_extracurricular(
+    extracurricular_id: UUID,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    item = db.get(Extracurricular, extracurricular_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Ekstrakurikuler tidak ditemukan")
+    item.is_active = False
     db.commit()
 
 
@@ -203,10 +338,11 @@ def delete_academic_year(
     if (
         db.query(Rombel).filter(Rombel.academic_year_id == year_id).first()
         or db.query(ExamPeriod).filter(ExamPeriod.academic_year_id == year_id).first()
+        or db.query(ReportCard).filter(ReportCard.academic_year_id == year_id).first()
     ):
         raise HTTPException(
             status_code=409,
-            detail="Tahun ajaran masih digunakan oleh rombel atau periode ujian",
+            detail="Tahun ajaran masih digunakan oleh rombel, periode ujian, atau rapor",
         )
     db.delete(year)
     db.commit()
@@ -301,6 +437,8 @@ def delete_rombel(
         raise HTTPException(status_code=404, detail="Rombel tidak ditemukan")
     if db.query(Student).filter(Student.rombel_id == rombel_id).first():
         raise HTTPException(status_code=409, detail="Rombel masih memiliki siswa")
+    if db.query(ReportCard).filter(ReportCard.rombel_id == rombel_id).first():
+        raise HTTPException(status_code=409, detail="Rombel masih digunakan oleh rapor")
     for event in db.query(ScheduleEvent).filter(ScheduleEvent.rombel_id == rombel_id):
         if event.additional_rombels:
             replacement = event.additional_rombels[0]

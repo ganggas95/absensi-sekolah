@@ -2,16 +2,20 @@ import uuid
 from datetime import date as date_type, datetime, time
 from typing import Generic, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import (
     AttendanceStatus,
     EventAttendanceStatus,
     ExamPeriodType,
+    GradingMode,
+    ReportStatus,
     Role,
     ScheduleEventType,
+    Semester,
     Student,
 )
+from app.services.subject_order import DEFAULT_SUBJECT_SORT_ORDER
 
 T = TypeVar("T")
 
@@ -131,16 +135,45 @@ class TeacherSubjectUpdate(BaseModel):
 class SubjectCreate(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     name: str = Field(min_length=2, max_length=100)
+    category: Literal["WAJIB", "PILIHAN", "MULOK"] = "WAJIB"
+    sort_order: int = Field(default=DEFAULT_SUBJECT_SORT_ORDER, ge=0, le=9999)
+    default_kkm: float | None = Field(default=None, ge=0, le=100)
     is_active: bool = True
 
 
 class SubjectUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=30)
     name: str | None = Field(default=None, min_length=2, max_length=100)
+    category: Literal["WAJIB", "PILIHAN", "MULOK"] | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=9999)
+    default_kkm: float | None = Field(default=None, ge=0, le=100)
     is_active: bool | None = None
 
 
 class SubjectOut(SubjectCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+
+
+class ExtracurricularCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    academic_year_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=150)
+    sort_order: int = Field(default=0, ge=0, le=9999)
+    is_active: bool = True
+
+
+class ExtracurricularUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    academic_year_id: uuid.UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    sort_order: int | None = Field(default=None, ge=0, le=9999)
+    is_active: bool | None = None
+
+
+class ExtracurricularMasterOut(ExtracurricularCreate):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
 
@@ -271,12 +304,14 @@ class AcademicYearOut(AcademicYearCreate):
 
 class RombelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=50)
+    class_level: str | None = Field(default=None, max_length=50)
     academic_year_id: uuid.UUID | None = None
     homeroom_teacher_id: uuid.UUID | None = None
 
 
 class RombelUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=50)
+    class_level: str | None = Field(default=None, max_length=50)
     academic_year_id: uuid.UUID | None = None
     homeroom_teacher_id: uuid.UUID | None = None
 
@@ -287,19 +322,23 @@ class RombelOut(RombelCreate):
 
 
 class StudentCreate(BaseModel):
+    nis: str | None = Field(default=None, max_length=30)
     nisn: str | None = Field(default=None, max_length=20)
     full_name: str = Field(min_length=2, max_length=100)
     gender: str | None = Field(default=None, pattern="^[LP]$")
     rombel_id: uuid.UUID | None = None
+    parent_name: str | None = Field(default=None, max_length=150)
     parent_phone: str | None = None
     is_active: bool = True
 
 
 class StudentUpdate(BaseModel):
+    nis: str | None = Field(default=None, max_length=30)
     nisn: str | None = Field(default=None, min_length=1, max_length=20)
     full_name: str | None = Field(default=None, min_length=2, max_length=100)
     gender: str | None = Field(default=None, pattern="^[LP]$")
     rombel_id: uuid.UUID | None = None
+    parent_name: str | None = Field(default=None, max_length=150)
     parent_phone: str | None = None
     is_active: bool | None = None
 
@@ -686,3 +725,393 @@ class TeacherTodayOut(BaseModel):
     can_check_in: bool
     can_check_out: bool
     message: str | None = None
+
+
+class SchoolProfileUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str = Field(min_length=2, max_length=150)
+    short_name: str | None = Field(default=None, max_length=50)
+    foundation_name: str | None = Field(default=None, max_length=150)
+    accreditation_status: str | None = Field(default=None, max_length=100)
+    accreditation_number: str | None = Field(default=None, max_length=100)
+    website: str | None = Field(default=None, max_length=255)
+    email: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=50)
+    report_place: str | None = Field(default=None, max_length=150)
+    address: str | None = Field(default=None, max_length=500)
+    city: str | None = Field(default=None, max_length=100)
+    npsn: str | None = Field(default=None, max_length=20)
+    vision: str | None = Field(default=None, max_length=2000)
+    mission: str | None = Field(default=None, max_length=5000)
+
+    @field_validator(
+        "short_name",
+        "foundation_name",
+        "accreditation_status",
+        "accreditation_number",
+        "website",
+        "email",
+        "phone",
+        "report_place",
+        "address",
+        "city",
+        "vision",
+        "mission",
+    )
+    @classmethod
+    def empty_optional_text_to_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @field_validator("npsn")
+    @classmethod
+    def validate_npsn(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if len(value) != 8 or not value.isdigit():
+            raise ValueError("NPSN harus terdiri dari 8 digit angka")
+        return value
+
+
+class SchoolProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    short_name: str | None = None
+    foundation_name: str | None = None
+    accreditation_status: str | None = None
+    accreditation_number: str | None = None
+    website: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    report_place: str | None = None
+    address: str | None = None
+    city: str | None = None
+    npsn: str | None = None
+    vision: str | None = None
+    mission: str | None = None
+    logo_url: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class SchoolHeadmasterCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str = Field(min_length=2, max_length=100)
+    nip: str | None = Field(default=None, max_length=30)
+    start_date: date_type
+    end_date: date_type | None = None
+    close_current: bool = True
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> Self:
+        if self.end_date and self.end_date < self.start_date:
+            raise ValueError("Tanggal selesai tidak boleh sebelum tanggal mulai")
+        return self
+
+    @field_validator("nip")
+    @classmethod
+    def empty_nip_to_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class SchoolHeadmasterUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    nip: str | None = Field(default=None, max_length=30)
+    start_date: date_type | None = None
+    end_date: date_type | None = None
+
+    @field_validator("nip")
+    @classmethod
+    def empty_nip_to_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class SchoolHeadmasterOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    nip: str | None = None
+    start_date: date_type
+    end_date: date_type | None = None
+
+
+class SchoolCurrentHeadmasterOut(BaseModel):
+    name: str
+    nip: str | None = None
+    start_date: date_type
+
+
+class SchoolPublicProfile(BaseModel):
+    name: str
+    short_name: str | None = None
+    address: str | None = None
+    city: str | None = None
+    npsn: str | None = None
+    logo_url: str | None = None
+    vision: str | None = None
+    mission: str | None = None
+    current_headmaster: SchoolCurrentHeadmasterOut | None = None
+
+
+class SchoolProfileWithHistory(SchoolProfileOut):
+    headmasters: list[SchoolHeadmasterOut] = Field(default_factory=list)
+    current_headmaster: SchoolHeadmasterOut | None = None
+
+
+class SchoolLogoOut(BaseModel):
+    logo_url: str | None = None
+
+
+class ReportCardSubjectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject_id: uuid.UUID
+    kkm: float | None = Field(default=None, ge=0, le=100)
+    knowledge_score: float | None = Field(default=None, ge=0, le=100)
+    skills_score: float | None = Field(default=None, ge=0, le=100)
+    final_score: float | None = Field(default=None, ge=0, le=100)
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class ExtracurricularIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    extracurricular_id: uuid.UUID
+    score: str | None = Field(default=None, max_length=30)
+    description: str | None = Field(default=None, max_length=255)
+
+
+class ExtracurricularOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    extracurricular_id: uuid.UUID | None = None
+    name: str
+    score: str | None = None
+    description: str | None = None
+    sort_order: int = 0
+
+
+class ReportCardUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rombel_id: uuid.UUID | None = None
+    grading_mode: GradingMode | None = None
+    homeroom_notes: str | None = Field(default=None, max_length=2000)
+    sick_days: int = Field(default=0, ge=0, le=365)
+    permission_days: int = Field(default=0, ge=0, le=365)
+    absent_days: int = Field(default=0, ge=0, le=365)
+    behavior_score: str | None = Field(default=None, max_length=30)
+    diligence_score: str | None = Field(default=None, max_length=30)
+    neatness_score: str | None = Field(default=None, max_length=30)
+    extracurriculars: list[ExtracurricularIn] | None = None
+    subjects: list[ReportCardSubjectIn] | None = None
+
+    @model_validator(mode="after")
+    def validate_subjects(self) -> Self:
+        if self.subjects is not None:
+            subject_ids = [subject.subject_id for subject in self.subjects]
+            if len(subject_ids) != len(set(subject_ids)):
+                raise ValueError("Mata pelajaran tidak boleh duplikat dalam satu rapor")
+        if self.extracurriculars is not None:
+            extracurricular_ids = [
+                item.extracurricular_id for item in self.extracurriculars
+            ]
+            if len(extracurricular_ids) != len(set(extracurricular_ids)):
+                raise ValueError(
+                    "Ekstrakurikuler tidak boleh duplikat dalam satu rapor"
+                )
+        return self
+
+
+class GradeEntryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: uuid.UUID
+    knowledge_score: float | None = Field(default=None, ge=0, le=100)
+    skills_score: float | None = Field(default=None, ge=0, le=100)
+    final_score: float | None = Field(default=None, ge=0, le=100)
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class BatchGradesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+    subject_id: uuid.UUID
+    kkm: float | None = Field(default=None, ge=0, le=100)
+    entries: list[GradeEntryIn] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_entries(self) -> Self:
+        student_ids = [entry.student_id for entry in self.entries]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValueError("Siswa tidak boleh duplikat dalam satu penyimpanan")
+        return self
+
+
+class ReportCardSubjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    subject_id: uuid.UUID
+    subject_name: str
+    category: str = "WAJIB"
+    sort_order: int = 0
+    kkm: float | None = None
+    knowledge_score: float | None = None
+    skills_score: float | None = None
+    final_score: float | None = None
+    predicate: str | None = None
+    description: str | None = None
+
+
+class ReportCardOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    academic_year_id: uuid.UUID
+    semester: Semester
+    student_id: uuid.UUID
+    rombel_id: uuid.UUID
+    student_name: str
+    nis: str | None = None
+    nisn: str | None = None
+    class_level: str | None = None
+    rombel_name: str
+    parent_name: str | None = None
+    homeroom_teacher_name: str | None = None
+    homeroom_teacher_nip: str | None = None
+    headmaster_name: str | None = None
+    headmaster_nip: str | None = None
+    report_place: str | None = None
+    grading_mode: GradingMode
+    report_date: date_type | None = None
+    status: ReportStatus
+    homeroom_notes: str | None = None
+    sick_days: int
+    permission_days: int
+    absent_days: int
+    behavior_score: str | None = None
+    diligence_score: str | None = None
+    neatness_score: str | None = None
+    subjects: list[ReportCardSubjectOut] = Field(default_factory=list)
+    extracurriculars: list[ExtracurricularOut] = Field(default_factory=list)
+    subject_count: int = 0
+    total_score: float | None = None
+    average_score: float | None = None
+    class_rank: int | None = None
+    class_size: int | None = None
+    updated_at: datetime | None = None
+
+
+class ReportCardSummary(BaseModel):
+    card_id: uuid.UUID
+    student_id: uuid.UUID
+    student_name: str
+    nisn: str | None = None
+    rombel_name: str
+    status: ReportStatus
+    average_score: float | None = None
+    subject_count: int = 0
+    updated_at: datetime | None = None
+
+
+class GradeMatrixStudent(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    card_id: uuid.UUID | None = None
+    status: ReportStatus | None = None
+    knowledge_score: float | None = None
+    skills_score: float | None = None
+    final_score: float | None = None
+    predicate: str | None = None
+    description: str | None = None
+
+
+class GradeMatrixOut(BaseModel):
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+    subject_id: uuid.UUID
+    subject_name: str
+    kkm: float | None = None
+    students: list[GradeMatrixStudent] = Field(default_factory=list)
+
+
+class BatchGradesOut(BaseModel):
+    saved_count: int
+    cleared_count: int
+    cards_created: int
+    items: list[GradeMatrixStudent] = Field(default_factory=list)
+
+
+class SubjectOption(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    category: str = "WAJIB"
+    sort_order: int = 0
+    default_kkm: float | None = None
+    is_active: bool
+    in_schedule: bool = False
+    has_grades: bool = False
+
+
+class ERaporProfile(BaseModel):
+    school_name: str
+    school_short_name: str | None = None
+    school_logo_url: str | None = None
+    school_address: str | None = None
+    school_city: str | None = None
+    school_npsn: str | None = None
+    grading_mode: GradingMode
+    predicates: list[dict[str, object]] = Field(default_factory=list)
+    batch_limit: int
+    current_headmaster_name: str | None = None
+    school_report_place: str | None = None
+
+
+class ERaporOverview(BaseModel):
+    students: int
+    cards: int
+    finalized: int
+    draft: int
+    subjects_with_grades: int
+    expected_subjects: int
+    last_updated: datetime | None = None
+
+
+class BatchPdfRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+    student_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_student_ids(self) -> Self:
+        if self.student_ids and len(set(self.student_ids)) != len(self.student_ids):
+            raise ValueError("student_ids tidak boleh duplikat")
+        return self

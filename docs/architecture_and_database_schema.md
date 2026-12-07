@@ -44,6 +44,10 @@ Exam Attendance (Absensi Ujian)
 
 Reporting & Export (Report Absensi): Summaries with filters (Date, Class, Student, Subject) and export capabilities (PDF & Excel).
 
+School Configuration (Konfigurasi Sekolah): Admin-maintained school identity used by the app shell, login page, student/exam card PDFs, and E-Rapor. Covers name, short name, foundation name, accreditation status/number, address, city, NPSN, contact fields, logo, vision, mission, report place, and a date-ranged headmaster history. An open-ended headmaster record is the current headmaster; historical report cards snapshot the headmaster active on the report date.
+
+E-Rapor (Laporan Hasil Belajar): Admin enters one report card per student per academic year and semester (Ganjil/Genap). The **KKM** template mirrors the school's current report: KKM, numeric score, score in words, achievement description, subject groups (Pilihan/Mulok), total/average/class rank, extracurriculars, personality aspects, attendance, homeroom notes, parent/headmaster/homeroom-teacher names and NIPs, place/date, and a headmaster snapshot. Extracurricular activities are maintained per academic year in Master Data; active activities for the report year are loaded into the editor and blank scores are allowed. The report place comes from School Configuration, the parent name from the Student master, and the report date from the finalization date. The KKM PDF uses one compact table with a consistent Helvetica body size; the spelled-score column stays on one line, while achievement descriptions wrap. It prefers A4 and automatically falls back to F4 (215 × 330 mm) when a report would exceed one A4 page. K13 (knowledge/skills) and Kurikulum Merdeka modes remain available. Finalized cards are locked until reopened by an Admin. PDF exports are available per card and per class.
+
 2. Monorepo Architecture Overview
 
 +-----------------------------------------------------------------------+
@@ -288,3 +292,173 @@ the event's rombel determines participant eligibility. The event's teacher is
 its exam supervisor and does not need an assignment to the event's subject.
 Only that supervisor or an admin can view or record attendance; `recorded_by`
 stores the supervisor's user account.
+
+
+-- School Configuration (single tenant)
+CREATE TABLE school_profiles (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    name VARCHAR(150) NOT NULL,
+    short_name VARCHAR(50),
+    address TEXT,
+    city VARCHAR(100),
+    npsn VARCHAR(20),
+    vision TEXT,
+    mission TEXT,
+    logo_url VARCHAR(255),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Headmaster history; end_date NULL = current headmaster.
+CREATE TABLE school_headmasters (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(100) NOT NULL,
+    nip VARCHAR(30),
+    start_date DATE NOT NULL,
+    end_date DATE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (end_date IS NULL OR end_date >= start_date)
+);
+CREATE UNIQUE INDEX uq_school_headmasters_current
+    ON school_headmasters ((true)) WHERE end_date IS NULL;
+
+-- E-Rapor: one card per student, academic year, and semester.
+CREATE TABLE report_cards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academic_year_id UUID NOT NULL REFERENCES academic_years(id) ON DELETE RESTRICT,
+    semester VARCHAR(10) NOT NULL CHECK (semester IN ('GANJIL', 'GENAP')),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+    rombel_id UUID NOT NULL REFERENCES rombels(id) ON DELETE RESTRICT,
+    student_name VARCHAR(100) NOT NULL,
+    nisn VARCHAR(20),
+    rombel_name VARCHAR(50) NOT NULL,
+    homeroom_teacher_name VARCHAR(100),
+    headmaster_name VARCHAR(100),
+    grading_mode VARCHAR(20) NOT NULL DEFAULT 'K13'
+        CHECK (grading_mode IN ('K13', 'MERDEKA')),
+    report_date DATE,
+    status VARCHAR(10) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'FINAL')),
+    homeroom_notes TEXT,
+    sick_days INTEGER NOT NULL DEFAULT 0 CHECK (sick_days >= 0),
+    permission_days INTEGER NOT NULL DEFAULT 0 CHECK (permission_days >= 0),
+    absent_days INTEGER NOT NULL DEFAULT 0 CHECK (absent_days >= 0),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (student_id, academic_year_id, semester)
+);
+CREATE INDEX ix_report_cards_year_semester_rombel
+    ON report_cards (academic_year_id, semester, rombel_id);
+CREATE INDEX ix_report_cards_status ON report_cards (status);
+
+CREATE TABLE report_card_subjects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    report_card_id UUID NOT NULL REFERENCES report_cards(id) ON DELETE CASCADE,
+    subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT,
+    subject_name VARCHAR(100) NOT NULL,
+    knowledge_score NUMERIC(5,2) CHECK (knowledge_score BETWEEN 0 AND 100),
+    skills_score NUMERIC(5,2) CHECK (skills_score BETWEEN 0 AND 100),
+    final_score NUMERIC(5,2) CHECK (final_score BETWEEN 0 AND 100),
+    predicate VARCHAR(2) CHECK (predicate IN ('A','B','C','D')),
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (report_card_id, subject_id)
+);
+CREATE INDEX ix_report_card_subjects_subject ON report_card_subjects (subject_id);
+
+
+-- KKM report extensions (migration 0015)
+ALTER TYPE grading_mode ADD VALUE 'KKM';
+ALTER TABLE school_profiles
+    ADD COLUMN foundation_name VARCHAR(150),
+    ADD COLUMN accreditation_status VARCHAR(100),
+    ADD COLUMN accreditation_number VARCHAR(100),
+    ADD COLUMN website VARCHAR(255),
+    ADD COLUMN email VARCHAR(255),
+    ADD COLUMN phone VARCHAR(50),
+    ADD COLUMN report_place VARCHAR(150);
+ALTER TABLE students ADD COLUMN nis VARCHAR(30);
+ALTER TABLE students ADD COLUMN parent_name VARCHAR(150);
+CREATE UNIQUE INDEX uq_students_nis ON students (nis) WHERE nis IS NOT NULL;
+ALTER TABLE rombels ADD COLUMN class_level VARCHAR(50);
+ALTER TABLE subjects
+    ADD COLUMN category VARCHAR(20) NOT NULL DEFAULT 'WAJIB',
+    ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN default_kkm NUMERIC(5,2);
+ALTER TABLE report_cards
+    ADD COLUMN nis VARCHAR(30),
+    ADD COLUMN class_level VARCHAR(50),
+    ADD COLUMN parent_name VARCHAR(150),
+    ADD COLUMN homeroom_teacher_nip VARCHAR(30),
+    ADD COLUMN headmaster_nip VARCHAR(30),
+    ADD COLUMN report_place VARCHAR(150),
+    ADD COLUMN behavior_score VARCHAR(30),
+    ADD COLUMN diligence_score VARCHAR(30),
+    ADD COLUMN neatness_score VARCHAR(30);
+ALTER TABLE report_card_subjects
+    ADD COLUMN kkm NUMERIC(5,2),
+    ADD COLUMN category VARCHAR(20) NOT NULL DEFAULT 'WAJIB',
+    ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+
+-- Migration 0017: e-Rapor subject ordering
+-- `subjects.sort_order` is the single source of subject order:
+--   1 = Pendidikan Agama Islam dan Budi Pekerti
+--   2 = Pend. Pancasila dan Kewarganegaraan
+--   3 = Bahasa Indonesia
+--   4 = Matematika
+--   5 = Ilmu Pengetahuan Alam
+--   6 = Ilmu Pengetahuan Sosial
+--   7 = Bahasa Inggris
+--   8 = Pendidikan Jasmani dan Kesehatan
+--   9 = Bahasa Arab
+--  10 = Informatika / Design Grafis
+--  11 = Prakarya
+--  12 = Ke-NWDI-an
+--  13 = Ta’limul Muta’allim
+-- Subjects outside the list start at 100 (after the canonical list).
+ALTER TABLE subjects ALTER COLUMN sort_order SET DEFAULT 999;
+
+CREATE TABLE report_card_extracurriculars (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    report_card_id UUID NOT NULL REFERENCES report_cards(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    score VARCHAR(30),
+    description VARCHAR(255),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+-- Extracurricular master data (migration 0016)
+CREATE TABLE extracurriculars (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academic_year_id UUID NOT NULL
+        REFERENCES academic_years(id) ON DELETE RESTRICT,
+    name VARCHAR(150) NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_extracurriculars_year_name UNIQUE (academic_year_id, name)
+);
+CREATE INDEX ix_extracurriculars_academic_year_id
+    ON extracurriculars (academic_year_id);
+
+ALTER TABLE report_card_extracurriculars
+    ADD COLUMN extracurricular_id UUID
+        REFERENCES extracurriculars(id) ON DELETE SET NULL;
+CREATE INDEX ix_report_card_extracurriculars_extracurricular_id
+    ON report_card_extracurriculars (extracurricular_id);
+
+-- Backfill: distinct historical names become master rows per academic year,
+-- then report-card rows are linked. report_card_extracurriculars.name remains
+-- a snapshot so historical prints survive master-data edits.

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Toleransi menit sebelum status absensi KBM dianggap TERLAMBAT.
     student_late_tolerance_minutes: int = 10
 
+    # E-Rapor: mode penilaian default dan batas jumlah rapor per PDF batch.
+    report_grading_mode: str = "K13"
+    report_batch_limit: int = 500
+
     # Face recognition (OpenCV SFace + YuNet). Foto wajah hanya disimpan sebagai embedding.
     face_enabled: bool = True
     # "sface" untuk produksi; "stub" hanya diizinkan pada stack E2E.

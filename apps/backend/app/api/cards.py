@@ -14,6 +14,7 @@ from app.schemas import (
     StudentCardBatchRequest,
     StudentCardPreview,
 )
+from app.services.school_profile import get_school_branding
 from app.services.student_cards import (
     ExamCardDetails,
     create_cards_pdf,
@@ -61,7 +62,7 @@ def export_student_card(
             status_code=404, detail="Siswa tidak ditemukan atau tidak aktif"
         )
 
-    return _pdf_response([student], f"kartu-pelajar-{student.id}.pdf")
+    return _pdf_response([student], f"kartu-pelajar-{student.id}.pdf", db=db)
 
 
 @router.post("/batch-print")
@@ -98,7 +99,7 @@ def export_student_cards(
             detail="Satu atau lebih siswa tidak ditemukan atau tidak aktif",
         )
 
-    return _pdf_response(students, "kartu-pelajar-bulk.pdf")
+    return _pdf_response(students, "kartu-pelajar-bulk.pdf", db=db)
 
 
 @router.get(
@@ -163,7 +164,7 @@ def export_exam_card(
         raise HTTPException(
             status_code=404, detail="Siswa aktif tidak ditemukan pada rombel ini"
         )
-    return _pdf_response([student], f"kartu-ujian-{student.id}.pdf", details)
+    return _pdf_response([student], f"kartu-ujian-{student.id}.pdf", details, db=db)
 
 
 @router.post("/exams/batch-print")
@@ -197,7 +198,7 @@ def export_exam_cards(
             status_code=404,
             detail="Satu atau lebih siswa tidak aktif atau bukan anggota rombel",
         )
-    return _pdf_response(students, "kartu-peserta-ujian.pdf", details)
+    return _pdf_response(students, "kartu-peserta-ujian.pdf", details, db=db)
 
 
 def _get_exam_card_details(
@@ -236,8 +237,19 @@ def _pdf_response(
     students: list[Student],
     filename: str,
     exam: ExamCardDetails | None = None,
+    db: Session | None = None,
 ) -> StreamingResponse:
-    pdf = create_cards_pdf(students, exam)
+    branding = get_school_branding(db) if db is not None else None
+    pdf = (
+        create_cards_pdf(
+            students,
+            exam,
+            school_name=branding.name if branding else "SMPI BINA CENDEKIA AQWAM",
+            logo_path=branding.logo_path if branding else None,
+        )
+        if branding
+        else create_cards_pdf(students, exam)
+    )
     return StreamingResponse(
         BytesIO(pdf),
         media_type="application/pdf",

@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -11,7 +12,10 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     JSON,
+    Numeric,
+    SmallInteger,
     String,
     Table,
     Text,
@@ -22,6 +26,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.vector import EMBEDDING_DIM, EmbeddingType
 from app.db import Base
+from app.services.subject_order import DEFAULT_SUBJECT_SORT_ORDER
 
 
 class Role(str, enum.Enum):
@@ -53,6 +58,22 @@ class ExamPeriodType(str, enum.Enum):
     GANJIL = "GANJIL"
     GENAP = "GENAP"
     MID_SEMESTER = "MID_SEMESTER"
+
+
+class Semester(str, enum.Enum):
+    GANJIL = "GANJIL"
+    GENAP = "GENAP"
+
+
+class ReportStatus(str, enum.Enum):
+    DRAFT = "DRAFT"
+    FINAL = "FINAL"
+
+
+class GradingMode(str, enum.Enum):
+    K13 = "K13"
+    MERDEKA = "MERDEKA"
+    KKM = "KKM"
 
 
 class User(Base):
@@ -88,9 +109,18 @@ class Teacher(Base):
 
 class Subject(Base):
     __tablename__ = "subjects"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('WAJIB', 'PILIHAN', 'MULOK')",
+            name="ck_subjects_category",
+        ),
+    )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
+    category: Mapped[str] = mapped_column(String(20), default="WAJIB")
+    sort_order: Mapped[int] = mapped_column(Integer, default=DEFAULT_SUBJECT_SORT_ORDER)
+    default_kkm: Mapped[float | None] = mapped_column(Numeric(5, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
@@ -119,12 +149,48 @@ class AcademicYear(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
     rombels: Mapped[list["Rombel"]] = relationship(back_populates="academic_year")
+    extracurriculars: Mapped[list["Extracurricular"]] = relationship(
+        back_populates="academic_year",
+        cascade="all, delete-orphan",
+        order_by="Extracurricular.sort_order, Extracurricular.name",
+    )
+
+
+class Extracurricular(Base):
+    __tablename__ = "extracurriculars"
+    __table_args__ = (
+        UniqueConstraint(
+            "academic_year_id",
+            "name",
+            name="uq_extracurriculars_year_name",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    academic_year: Mapped[AcademicYear] = relationship(
+        back_populates="extracurriculars"
+    )
+    report_rows: Mapped[list["ReportCardExtracurricular"]] = relationship(
+        back_populates="extracurricular"
+    )
 
 
 class Rombel(Base):
     __tablename__ = "rombels"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(50))
+    class_level: Mapped[str | None] = mapped_column(String(50))
     academic_year_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("academic_years.id", ondelete="CASCADE")
     )
@@ -163,12 +229,14 @@ class ExamPeriod(Base):
 class Student(Base):
     __tablename__ = "students"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    nis: Mapped[str | None] = mapped_column(String(30), unique=True, index=True)
     nisn: Mapped[str | None] = mapped_column(String(20), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(100), index=True)
     gender: Mapped[str | None] = mapped_column(String(1))
     rombel_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("rombels.id", ondelete="SET NULL"), index=True
     )
+    parent_name: Mapped[str | None] = mapped_column(String(150))
     parent_phone: Mapped[str | None] = mapped_column(String(20))
     photo_url: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -435,4 +503,233 @@ class EventAttendance(Base):
     )
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class SchoolProfile(Base):
+    """Single-tenant school identity used by branding, cards, and report cards."""
+
+    __tablename__ = "school_profiles"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_school_profiles_singleton"),)
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
+    name: Mapped[str] = mapped_column(String(150))
+    short_name: Mapped[str | None] = mapped_column(String(50))
+    foundation_name: Mapped[str | None] = mapped_column(String(150))
+    accreditation_status: Mapped[str | None] = mapped_column(String(100))
+    accreditation_number: Mapped[str | None] = mapped_column(String(100))
+    website: Mapped[str | None] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255))
+    phone: Mapped[str | None] = mapped_column(String(50))
+    report_place: Mapped[str | None] = mapped_column(String(150))
+    address: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(String(100))
+    npsn: Mapped[str | None] = mapped_column(String(20))
+    vision: Mapped[str | None] = mapped_column(Text)
+    mission: Mapped[str | None] = mapped_column(Text)
+    logo_url: Mapped[str | None] = mapped_column(String(255))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class SchoolHeadmaster(Base):
+    """Headmaster history. An open end_date marks the current headmaster."""
+
+    __tablename__ = "school_headmasters"
+    __table_args__ = (
+        CheckConstraint(
+            "end_date IS NULL OR end_date >= start_date",
+            name="ck_school_headmasters_dates",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100))
+    nip: Mapped[str | None] = mapped_column(String(30))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class ReportCard(Base):
+    """One student report card for one academic year and semester."""
+
+    __tablename__ = "report_cards"
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id",
+            "academic_year_id",
+            "semester",
+            name="uq_report_cards_student_year_semester",
+        ),
+        Index(
+            "ix_report_cards_year_semester_rombel",
+            "academic_year_id",
+            "semester",
+            "rombel_id",
+        ),
+        Index("ix_report_cards_status", "status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True
+    )
+    semester: Mapped[Semester] = mapped_column(Enum(Semester, name="semester"))
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="RESTRICT"), index=True
+    )
+    rombel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rombels.id", ondelete="RESTRICT"), index=True
+    )
+    student_name: Mapped[str] = mapped_column(String(100))
+    nis: Mapped[str | None] = mapped_column(String(30))
+    nisn: Mapped[str | None] = mapped_column(String(20))
+    class_level: Mapped[str | None] = mapped_column(String(50))
+    rombel_name: Mapped[str] = mapped_column(String(50))
+    parent_name: Mapped[str | None] = mapped_column(String(150))
+    homeroom_teacher_name: Mapped[str | None] = mapped_column(String(100))
+    homeroom_teacher_nip: Mapped[str | None] = mapped_column(String(30))
+    headmaster_name: Mapped[str | None] = mapped_column(String(100))
+    headmaster_nip: Mapped[str | None] = mapped_column(String(30))
+    report_place: Mapped[str | None] = mapped_column(String(150))
+    grading_mode: Mapped[GradingMode] = mapped_column(
+        Enum(GradingMode, name="grading_mode"), default=GradingMode.K13
+    )
+    report_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[ReportStatus] = mapped_column(
+        Enum(ReportStatus, name="report_status"), default=ReportStatus.DRAFT
+    )
+    homeroom_notes: Mapped[str | None] = mapped_column(Text)
+    sick_days: Mapped[int] = mapped_column(Integer, default=0)
+    permission_days: Mapped[int] = mapped_column(Integer, default=0)
+    absent_days: Mapped[int] = mapped_column(Integer, default=0)
+    behavior_score: Mapped[str | None] = mapped_column(String(30))
+    diligence_score: Mapped[str | None] = mapped_column(String(30))
+    neatness_score: Mapped[str | None] = mapped_column(String(30))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    subjects: Mapped[list["ReportCardSubject"]] = relationship(
+        back_populates="report_card",
+        cascade="all, delete-orphan",
+        order_by="ReportCardSubject.sort_order, ReportCardSubject.subject_name",
+    )
+    extracurriculars: Mapped[list["ReportCardExtracurricular"]] = relationship(
+        back_populates="report_card",
+        cascade="all, delete-orphan",
+        order_by="ReportCardExtracurricular.sort_order, ReportCardExtracurricular.name",
+    )
+    academic_year: Mapped[AcademicYear] = relationship()
+
+    @property
+    def subject_count(self) -> int:
+        return len(self.subjects)
+
+    @property
+    def total_score(self) -> float | None:
+        scores = [
+            float(subject.final_score)
+            for subject in self.subjects
+            if subject.final_score is not None
+        ]
+        return round(sum(scores), 2) if scores else None
+
+    @property
+    def average_score(self) -> float | None:
+        scores = [
+            float(subject.final_score)
+            for subject in self.subjects
+            if subject.final_score is not None
+        ]
+        return round(sum(scores) / len(scores), 2) if scores else None
+
+
+class ReportCardSubject(Base):
+    __tablename__ = "report_card_subjects"
+    __table_args__ = (
+        UniqueConstraint(
+            "report_card_id",
+            "subject_id",
+            name="uq_report_card_subjects_card_subject",
+        ),
+        CheckConstraint(
+            "category IN ('WAJIB', 'PILIHAN', 'MULOK')",
+            name="ck_report_card_subjects_category",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    report_card_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("report_cards.id", ondelete="CASCADE"), index=True
+    )
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("subjects.id", ondelete="RESTRICT"), index=True
+    )
+    subject_name: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(20), default="WAJIB")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    kkm: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    knowledge_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    skills_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    final_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    predicate: Mapped[str | None] = mapped_column(String(2))
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    report_card: Mapped[ReportCard] = relationship(back_populates="subjects")
+
+
+class ReportCardExtracurricular(Base):
+    __tablename__ = "report_card_extracurriculars"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    report_card_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("report_cards.id", ondelete="CASCADE"), index=True
+    )
+    extracurricular_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    score: Mapped[str | None] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(String(255))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    report_card: Mapped[ReportCard] = relationship(back_populates="extracurriculars")
+    extracurricular: Mapped[Extracurricular | None] = relationship(
+        back_populates="report_rows"
     )

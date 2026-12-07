@@ -173,3 +173,48 @@ All report routes are Admin-only. `GET /daily`, `/class`, and `/exam` return fil
 - Exam: optional `date_from`, `date_to`, `rombel_id`, `student_id`, `subject_id`, `schedule_event_id`, and `exam_period_id`. Dates refer to the scheduled exam date.
 
 Start and end dates are inclusive. If both are supplied, the start date must not be after the end date.
+
+School Configuration Router (`/api/v1/school-profile`):
+
+- `GET /`: Admin. Returns the singleton school profile plus headmaster history (`headmasters`, `current_headmaster`).
+- `PUT /`: Admin. Updates `name`, `short_name`, `foundation_name`, `accreditation_status`, `accreditation_number`, `website`, `email`, `phone`, `report_place`, `address`, `city`, `npsn`, `vision`, and `mission`. NPSN, when present, must contain 8 digits.
+- `POST /logo`: Admin. Multipart field `logo` (JPEG/PNG/WebP, max 2 MB, 64×64 to 4000×4000 px). The image is validated, resized, re-encoded as PNG, and stored under `MEDIA_DIR/school`. Returns `logo_url`.
+- `DELETE /logo`: Admin. Removes the configured logo; the bundled default is used instead.
+- `GET /logo/{logo_id}`: Public. Serves a configured logo with immutable cache headers.
+- `GET /public`: Public. Returns only branding fields and the current headmaster name; used by the login page and app shell.
+- `GET /headmasters`: Admin. Lists headmaster history, newest start date first.
+- `POST /headmasters`: Admin. Adds a headmaster period. `close_current` defaults to true and closes the previous open period one day before the new start date. Overlapping periods are rejected with 409.
+- `PUT /headmasters/{id}`: Admin. Updates a history row; period overlap and a second open-ended period are rejected.
+- `DELETE /headmasters/{id}`: Admin. Deletes a history row. Report cards retain their headmaster snapshot.
+
+E-Rapor Router (`/api/v1/erapor`, Admin only):
+
+- `GET /profile`: School identity from the configuration, default grading mode (`K13`, `MERDEKA`, or `KKM`), predicate thresholds, batch limit, the configured report place (`school_report_place`), and the currently active headmaster name (`current_headmaster_name`).
+- `GET /subjects?academic_year_id=&rombel_id=&semester=`: Active subjects plus subjects found in the rombel's KBM schedule and subjects that already have grades. Each row reports `in_schedule` and `has_grades`.
+- `GET /overview?academic_year_id=&semester=&rombel_id=`: Student, card, draft, final, graded-subject, and expected-subject counts.
+- `GET /grades?academic_year_id=&semester=&rombel_id=&subject_id=`: Grade matrix for one subject, including active students without a card.
+- `PUT /grades`: Atomic batch upsert for one subject. Creates missing cards, accepts `kkm` for KKM mode, computes `final_score` and `predicate` server-side, clears empty rows, and rejects finalized cards with 409 or invalid rows with 422.
+- `GET /cards?academic_year_id=&semester=&rombel_id=&status=&q=&page=&limit=`: Paginated report-card list.
+- `GET /cards/{student_id}?academic_year_id=&semester=`: Full report card with subjects, snapshots, attendance, notes, and status.
+- `PUT /cards/{student_id}?academic_year_id=&semester=`: Creates or updates a report card. `rombel_id` is required on creation; `subjects` replaces subject rows when supplied. KKM data (`grading_mode=KKM`, subject `kkm`/`final_score`, personality scores, and extracurriculars by `extracurricular_id`) is supported. Parent name and report place are derived from Student/School Configuration, not from this payload. Finalized cards cannot be edited.
+- `DELETE /cards/{student_id}?academic_year_id=&semester=`: Deletes a DRAFT card; FINAL cards return 409.
+- `POST /cards/{student_id}/finalize?academic_year_id=&semester=`: Requires at least one subject and a final score for every subject; KKM mode also requires a KKM per subject. Sets `FINAL`, refreshes identity snapshots (NIS, class level, parent, teacher/headmaster NIPs), sets `report_date` to the finalization date, copies the school report place, ensures every active extracurricular for the year has a row, and snapshots the headmaster active on that date.
+- `POST /cards/{student_id}/reopen?academic_year_id=&semester=`: Admin-only unlock back to `DRAFT`.
+- `GET /cards/{student_id}/pdf?academic_year_id=&semester=`: A4/F4 report-card PDF. KKM mode uses a compact one-page template (KKM/nilai/huruf/deskripsi, totals/rank, extracurriculars, personality/attendance, notes/signatures); it uses A4 when it fits and F4 (215 × 330 mm) as a fallback. The Nilai Huruf column is kept on one line, while Deskripsi Capaian may wrap. The headmaster name uses the card snapshot, then the headmaster active on `report_date`, then the current active headmaster. DRAFT cards have no final date and are marked as draft; responses use `Cache-Control: private, no-store`.
+- `POST /batch-pdf`: Body `academic_year_id`, `semester`, `rombel_id`, optional `student_ids`. Returns one A4 PDF for the selected cards, limited by `REPORT_BATCH_LIMIT` (default 500).
+
+E-Rapor configuration:
+
+- `REPORT_GRADING_MODE`: `K13` (code default), `MERDEKA`, or `KKM` (Docker Compose default).
+- `REPORT_BATCH_LIMIT`: maximum cards per batch PDF (default 500).
+- School name/address/city/NPSN/logo/headmaster come from the School Configuration tables, not environment variables.
+- `report_cards.headmaster_name` is a snapshot taken at finalization. A historical print therefore keeps the headmaster active on the report date even if the history is edited later. When the snapshot is empty, PDF generation falls back to the headmaster active on `report_date`, then to the current active headmaster. Migration `0014_erapor_headmaster_backfill` fills empty snapshots on already-finalized cards.
+
+KKM master-data extensions:
+
+- Students accept `nis` (optional, unique when present) and `parent_name`; search also matches NIS.
+- Rombels accept `class_level` (for example `VII (Tujuh)`).
+- Subjects accept `category` (`WAJIB`, `PILIHAN`, or `MULOK`), `sort_order`, and `default_kkm`. `sort_order` is the e-Rapor subject order (1 = top; default 999 = end of list). Both `/management/subjects` and `/erapor/subjects` sort by `sort_order`, then name. Migration `0017_subject_erapor_order` backfills the 13 canonical subject positions, places other subjects at 100+, and refreshes draft report-card snapshots; finalized cards keep their frozen order.
+- Extracurricular master data is available at `GET/POST/PUT/DELETE /api/v1/management/extracurriculars`; each row belongs to an academic year and has `name`, `sort_order`, and `is_active`. Names are unique per academic year; DELETE deactivates.
+- Report-card extracurricular rows reference `extracurricular_id`; the report stores a name snapshot. Finalization adds any active master rows missing from the card.
+- The KKM PDF prints foundation/accreditation/contact fields from School Configuration, NIS/class/parent snapshots from the report card, KKM and numeric/spelled scores per subject, achievements, total/average/rank, extracurriculars, personality aspects, attendance, and the parent/headmaster/homeroom-teacher signature block.

@@ -67,6 +67,7 @@ def list_students(
     if q and (search := q.strip()):
         query = query.filter(
             or_(
+                Student.nis.ilike(f"%{search}%"),
                 Student.nisn.ilike(f"%{search}%"),
                 Student.full_name.ilike(f"%{search}%"),
                 Student.gender.ilike(f"%{search}%"),
@@ -87,6 +88,11 @@ def create_student(
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    if (
+        payload.nis is not None
+        and db.query(Student).filter(Student.nis == payload.nis).first()
+    ):
+        raise HTTPException(status_code=409, detail="NIS sudah terdaftar")
     if (
         payload.nisn is not None
         and db.query(Student).filter(Student.nisn == payload.nisn).first()
@@ -112,6 +118,13 @@ def update_student(
     if not student:
         raise HTTPException(status_code=404, detail="Siswa tidak ditemukan")
     values = payload.model_dump(exclude_unset=True)
+    if (
+        values.get("nis") is not None
+        and db.query(Student)
+        .filter(Student.nis == values["nis"], Student.id != student_id)
+        .first()
+    ):
+        raise HTTPException(status_code=409, detail="NIS sudah terdaftar")
     if (
         values.get("nisn") is not None
         and db.query(Student)

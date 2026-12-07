@@ -62,6 +62,31 @@ tidak membutuhkan internet saat runtime. Konfigurasi, kalibrasi threshold,
 kebijakan privasi, dan troubleshooting ada di
 [`docs/face-attendance.md`](docs/face-attendance.md).
 
+### Konfigurasi sekolah
+
+Admin dapat mengubah identitas sekolah, logo, NPSN, visi/misi, dan riwayat kepala sekolah melalui **Master Data → Konfigurasi Sekolah**. Profil juga menyimpan nama yayasan, akreditasi, kontak, dan tempat rapor untuk header/catatan kaki rapor. Profil dipakai oleh sidebar, halaman login, pratinjau/PDF kartu, dan PDF E-Rapor. Logo disimpan di `MEDIA_DIR/school` pada volume media yang sama dengan foto siswa. Riwayat kepala sekolah memakai rentang tanggal; rapor menyimpan snapshot nama/NIP kepala sekolah saat finalisasi.
+
+Migrasi terkait: `0012_school_profile`.
+
+### E-Rapor
+
+E-Rapor admin-only tersedia melalui menu **E-Rapor**. Admin memilih tahun ajaran, semester (Ganjil/Genap), rombel, dan mata pelajaran, lalu mengisi nilai. Tersedia tiga mode:
+
+- **KKM** — sesuai rapor sekolah saat ini: KKM, nilai angka, nilai dalam kata, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, aspek kepribadian, absensi. Rapor diusahakan satu halaman A4; jika konten tidak muat, PDF otomatis memakai kertas F4/Legal Indonesia (215 × 330 mm). Kolom Nilai Huruf tetap satu baris dan kolom Deskripsi Capaian dapat dibungkus.
+- **K13** — nilai pengetahuan/keterampilan.
+- **Kurikulum Merdeka** — nilai akhir dan deskripsi.
+
+Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF A4 satuan atau batch. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
+
+Tempat rapor diatur sekali di **Konfigurasi Sekolah → Tempat Rapor**. Nama orang tua/wali diambil dari master siswa. Tanggal rapor diisi otomatis dari tanggal finalisasi (Asia/Makassar), bukan input manual.
+
+Konfigurasi environment:
+
+- `REPORT_GRADING_MODE=KKM` (default Docker Compose; dapat diubah ke `K13`/`MERDEKA`)
+- `REPORT_BATCH_LIMIT=500`
+
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`.
+
 ## Menjalankan lokal
 
 Backend dijalankan dari `apps/backend` setelah PostgreSQL tersedia:
@@ -128,4 +153,4 @@ Frontend end-to-end testing with Playwright uses its own disposable database and
 
 ## Status MVP
 
-Sudah tersedia auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, migration, dan halaman admin mobile-first. Modul kartu pelajar, laporan ekspor, upload foto, dan absensi KBM/ujian masih menjadi iterasi berikutnya.
+Sudah tersedia auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, kartu pelajar/ujian, laporan ekspor, upload foto, konfigurasi sekolah, dan E-Rapor admin-only, beserta migration dan halaman admin mobile-first.
