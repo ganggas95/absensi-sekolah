@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.api import router as api_router
+from app.api.version import app_version
 from app.core.config import get_settings
 from app.core.face import (
     FaceEngineUnavailable,
@@ -28,7 +29,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Absensi Siswa SMPI", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Absensi Siswa SMPI", version=app_version(), lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -61,7 +62,7 @@ async def face_engine_unavailable_handler(
 @app.get("/health")
 @app.get("/api/v1/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "app": "absensi-sekolah"}
+    return {"status": "ok", "app": "absensi-sekolah", "version": app_version()}
 
 
 @app.get("/health/face")

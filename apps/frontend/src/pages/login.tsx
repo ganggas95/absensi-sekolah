@@ -13,6 +13,7 @@ import {
 import { api } from "../services/api";
 import ModalDialog from "../components/ModalDialog";
 import { useSchoolProfile } from "../hooks/useSchoolProfile";
+import { APP_VERSION } from "../lib/version";
 
 export default function Login() {
     const router = useRouter();
@@ -152,6 +153,7 @@ export default function Login() {
                     </button>
 
                     <p className="login-help">Pastikan username dan password Anda sudah benar.</p>
+                    <p className="login-version" data-testid="app-version">v{APP_VERSION}</p>
                 </form>
             </section>
         </main>

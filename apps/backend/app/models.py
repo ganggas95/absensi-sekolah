@@ -76,6 +76,18 @@ class GradingMode(str, enum.Enum):
     KKM = "KKM"
 
 
+class PaperSize(str, enum.Enum):
+    A4 = "A4"
+    F4 = "F4"
+    CUSTOM = "CUSTOM"
+
+
+class PaperMargin(str, enum.Enum):
+    NORMAL = "NORMAL"
+    NARROW = "NARROW"
+    MODERATE = "MODERATE"
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -510,7 +522,25 @@ class SchoolProfile(Base):
     """Single-tenant school identity used by branding, cards, and report cards."""
 
     __tablename__ = "school_profiles"
-    __table_args__ = (CheckConstraint("id = 1", name="ck_school_profiles_singleton"),)
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_school_profiles_singleton"),
+        CheckConstraint(
+            "report_paper_size IN ('A4', 'F4', 'CUSTOM')",
+            name="ck_school_profiles_paper_size",
+        ),
+        CheckConstraint(
+            "report_margin IN ('NORMAL', 'NARROW', 'MODERATE')",
+            name="ck_school_profiles_paper_margin",
+        ),
+        CheckConstraint(
+            "report_paper_width_mm BETWEEN 200 AND 330",
+            name="ck_school_profiles_paper_width",
+        ),
+        CheckConstraint(
+            "report_paper_height_mm BETWEEN 200 AND 500",
+            name="ck_school_profiles_paper_height",
+        ),
+    )
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
     name: Mapped[str] = mapped_column(String(150))
     short_name: Mapped[str | None] = mapped_column(String(50))
@@ -521,6 +551,20 @@ class SchoolProfile(Base):
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(50))
     report_place: Mapped[str | None] = mapped_column(String(150))
+    report_paper_size: Mapped[str] = mapped_column(
+        String(10), default=PaperSize.A4.value, server_default=PaperSize.A4.value
+    )
+    report_paper_width_mm: Mapped[float] = mapped_column(
+        Numeric(6, 2), default=210, server_default="210"
+    )
+    report_paper_height_mm: Mapped[float] = mapped_column(
+        Numeric(6, 2), default=297, server_default="297"
+    )
+    report_margin: Mapped[str] = mapped_column(
+        String(10),
+        default=PaperMargin.NORMAL.value,
+        server_default=PaperMargin.NORMAL.value,
+    )
     address: Mapped[str | None] = mapped_column(Text)
     city: Mapped[str | None] = mapped_column(String(100))
     npsn: Mapped[str | None] = mapped_column(String(20))

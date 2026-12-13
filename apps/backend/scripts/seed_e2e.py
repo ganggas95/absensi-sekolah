@@ -55,16 +55,67 @@ def main() -> None:
             full_name="E2E Guru",
             role=Role.GURU,
         )
+        subject_teacher_user = User(
+            username="e2e-mapel",
+            hashed_password=hash_password("e2e-mapel-pass"),
+            full_name="E2E Mapel",
+            role=Role.GURU,
+        )
+        homeroom_teacher_user = User(
+            username="e2e-wali",
+            hashed_password=hash_password("e2e-wali-pass"),
+            full_name="E2E Wali",
+            role=Role.GURU,
+        )
         year = AcademicYear(year_name="2098/2099", is_active=True)
-        db.add_all([admin, teacher_user, year])
+        db.add_all(
+            [admin, teacher_user, subject_teacher_user, homeroom_teacher_user, year]
+        )
         db.flush()
 
         teacher = Teacher(user_id=teacher_user.id, nip="E2E-001")
+        subject_teacher = Teacher(user_id=subject_teacher_user.id, nip="E2E-002")
+        homeroom_teacher = Teacher(user_id=homeroom_teacher_user.id, nip="E2E-003")
         rombel = Rombel(name="E2E Kelas 7A", academic_year_id=year.id)
-        subject = Subject(code="E2E-MTK", name="E2E Matematika")
-        db.add_all([teacher, rombel, subject])
+        rombel_combined = Rombel(
+            name="E2E Kelas 7B",
+            academic_year_id=year.id,
+            homeroom_teacher_id=teacher_user.id,
+        )
+        rombel_subject_c = Rombel(name="E2E Kelas 7C", academic_year_id=year.id)
+        rombel_subject_d = Rombel(name="E2E Kelas 7D", academic_year_id=year.id)
+        rombel_wali = Rombel(
+            name="E2E Kelas 7E",
+            academic_year_id=year.id,
+            homeroom_teacher_id=homeroom_teacher_user.id,
+        )
+        rombel_scheduled = Rombel(name="E2E Kelas 7F", academic_year_id=year.id)
+        subject = Subject(code="E2E-MTK", name="E2E Matematika", sort_order=1)
+        subject_ipa = Subject(code="E2E-IPA", name="E2E IPA", sort_order=2)
+        db.add_all(
+            [
+                teacher,
+                subject_teacher,
+                homeroom_teacher,
+                rombel,
+                rombel_combined,
+                rombel_subject_c,
+                rombel_subject_d,
+                rombel_wali,
+                rombel_scheduled,
+                subject,
+                subject_ipa,
+            ]
+        )
         db.flush()
-        db.add(TeacherSubject(teacher_id=teacher.id, subject_id=subject.id))
+        db.add_all(
+            [
+                TeacherSubject(teacher_id=teacher.id, subject_id=subject.id),
+                TeacherSubject(
+                    teacher_id=subject_teacher.id, subject_id=subject_ipa.id
+                ),
+            ]
+        )
         student = Student(
             nisn="E2E-0001",
             full_name="E2E Siswa",
@@ -77,13 +128,31 @@ def main() -> None:
             gender="P",
             rombel_id=rombel.id,
         )
+        extra_students = [
+            Student(
+                nisn=f"E2E-TEACHER-{index}",
+                full_name=f"E2E Murid {name}",
+                gender="L",
+                rombel_id=rombel_item.id,
+            )
+            for index, (name, rombel_item) in enumerate(
+                [
+                    ("7B", rombel_combined),
+                    ("7C", rombel_subject_c),
+                    ("7D", rombel_subject_d),
+                    ("7E", rombel_wali),
+                    ("7F", rombel_scheduled),
+                ],
+                start=1,
+            )
+        ]
         period = ExamPeriod(
             academic_year_id=year.id,
             period_type=ExamPeriodType.GANJIL,
             start_date=today,
             end_date=today + timedelta(days=14),
         )
-        db.add_all([student, report_student, period])
+        db.add_all([student, report_student, *extra_students, period])
         db.flush()
 
         now = datetime.now(ZoneInfo("Asia/Makassar"))
@@ -92,7 +161,14 @@ def main() -> None:
         )
         end_time = (now + timedelta(minutes=30)).time().replace(second=0, microsecond=0)
         if end_time <= start_time:
-            start_time, end_time = time(0, 0), time(23, 59)
+            # Keep the fixture close to "now" even when the 30-minute window
+            # crosses midnight; starting at 00:00 would mark attendance late.
+            end_time = time(23, 59)
+            if start_time > end_time:
+                start_time = time(0, 0)
+        # Teacher e-Rapor fixtures use a different weekday so they never change
+        # the "today" teacher-attendance fixtures above.
+        extra_day = (today.weekday() + 1) % 7
         db.add_all(
             [
                 AttendanceConfig(
@@ -113,6 +189,39 @@ def main() -> None:
                     day_of_week=today.weekday(),
                     start_time=start_time,
                     end_time=end_time,
+                ),
+                ScheduleEvent(
+                    event_type=ScheduleEventType.KBM,
+                    title="E2E KBM Matematika 7F",
+                    academic_year_id=year.id,
+                    rombel_id=rombel_scheduled.id,
+                    subject_id=subject.id,
+                    teacher_id=teacher.id,
+                    day_of_week=extra_day,
+                    start_time=time(8, 0),
+                    end_time=time(9, 0),
+                ),
+                ScheduleEvent(
+                    event_type=ScheduleEventType.KBM,
+                    title="E2E KBM IPA 7C",
+                    academic_year_id=year.id,
+                    rombel_id=rombel_subject_c.id,
+                    subject_id=subject_ipa.id,
+                    teacher_id=subject_teacher.id,
+                    day_of_week=extra_day,
+                    start_time=time(9, 0),
+                    end_time=time(10, 0),
+                ),
+                ScheduleEvent(
+                    event_type=ScheduleEventType.KBM,
+                    title="E2E KBM IPA 7D",
+                    academic_year_id=year.id,
+                    rombel_id=rombel_subject_d.id,
+                    subject_id=subject_ipa.id,
+                    teacher_id=subject_teacher.id,
+                    day_of_week=extra_day,
+                    start_time=time(10, 0),
+                    end_time=time(11, 0),
                 ),
                 ScheduleEvent(
                     event_type=ScheduleEventType.EXAM,

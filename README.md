@@ -2,14 +2,46 @@
 
 MVP sistem absensi untuk Admin dan Guru. Backend memakai FastAPI + PostgreSQL, frontend memakai Next.js Pages Router dan TanStack Query.
 
-## Menjalankan dengan Docker
+## Versi dan rilis
 
-Untuk akses dari perangkat lain di intranet, salin `.env.example` menjadi `.env`
-di root project lalu isi `INTRANET_HOST` dengan hostname yang tercantum pada
-sertifikat dan dapat diakses semua client. Ganti `JWT_SECRET_KEY` dan
-`ADMIN_PASSWORD` sebelum seed admin pertama. Sediakan `cert/server.key` secara
-aman di server; private key tidak disimpan di Git. Jalankan ulang build setelah
-mengubahnya:
+Aplikasi memakai **Semantic Versioning** dengan sumber tunggal di file `VERSION`
+(versi saat ini dapat dilihat dengan `python3 scripts/version.py info`). Versi tampil di halaman login/sidebar dan tersedia
+sebagai JSON publik di `GET /api/v1/version`, lengkap dengan commit build dan
+revisi database (Alembic head).
+
+```bash
+python3 scripts/version.py info     # versi, tag, alembic head
+python3 scripts/version.py check    # validasi changelog, versi, migrasi
+python3 scripts/version.py bump minor
+```
+
+Kebijakan versi, alur RC/hotfix, dan rollback dijelaskan di
+[`docs/release-process.md`](docs/release-process.md). Riwayat perubahan ada di
+[`CHANGELOG.md`](CHANGELOG.md).
+
+## Deployment produksi
+
+Produksi memakai image rilis dari GHCR (tag eksplisit, tanpa bind mount source),
+nginx HTTPS, dan migrasi otomatis sebelum backend dinyalakan:
+
+```bash
+cp .env.production.example .env.production
+# isi APP_VERSION, INTRANET_HOST, password, JWT_SECRET_KEY, dst.
+INTRANET_HOST=intranet.bca.local SCHOOL_HOST_IP=192.168.8.10 \
+  ./scripts/generate_intranet_cert.sh
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  run --rm --no-deps backend python scripts/seed_admin.py
+```
+
+Panduan lengkap (sertifikat intranet, GHCR, backup, upgrade, rollback,
+troubleshooting): [`docs/production-deployment.md`](docs/production-deployment.md).
+Jangan commit `.env.production`, `cert/`, atau backup database.
+
+## Menjalankan development (Docker)
+
+Untuk pengembangan lokal, gunakan `docker-compose.yml` (HTTP port `80`, bind
+mount, dan hot reload):
 
 ```bash
 cp .env.example .env
@@ -19,28 +51,11 @@ docker compose exec backend alembic upgrade head
 docker compose exec backend python scripts/seed_admin.py
 ```
 
-Nginx menyajikan aplikasi melalui HTTPS pada port `443` dan mengalihkan HTTP
-port `80` ke HTTPS. API diproxy di origin yang sama pada `/api`; port backend
-dan frontend tidak dipublikasikan langsung ke jaringan. API docs tersedia di
-`https://<INTRANET_HOST>/docs`.
-
-Pasang sertifikat CA publik lokal `cert/myCA.pem` sebagai CA tepercaya pada
-perangkat guru (di Android biasanya melalui pengaturan keamanan/credential
-storage; nama menu tergantung versi perangkat). Buka aplikasi memakai hostname
-yang cocok dengan SAN sertifikat, misalnya `https://intranet.bca.local`; jangan
-lanjutkan bila browser masih menampilkan peringatan sertifikat. Sertifikat
-yang ada juga mencakup IP `10.47.190.195`, tetapi gunakan hostname bila
-memungkinkan. Pastikan DNS intranet mengarah ke server ini.
-
-Buka akses firewall intranet hanya untuk TCP port `443` (dan `80` bila ingin
-redirect otomatis). Database tidak memublikasikan port ke host atau intranet;
-hanya backend yang terhubung ke jaringan database internal Docker. Login awal
-mengikuti `ADMIN_USERNAME` dan `ADMIN_PASSWORD` di `.env`.
-
-Jangan commit atau membagikan `cert/myCA.key` maupun `cert/server.key`.
-Batasi akses file key pada server dan distribusikan CA certificate
-(`cert/myCA.pem`) ke perangkat melalui kanal tepercaya. Jika private key pernah
-ter-commit atau terbagikan, anggap bocor lalu ganti key dan sertifikat terkait.
+Nginx development menyajikan aplikasi pada `http://<INTRANET_HOST>` dan API
+docs di `http://<INTRANET_HOST>/docs`; port backend/frontend tidak
+dipublikasikan langsung. Database memakai network internal Docker tanpa port
+host. HTTPS, sertifikat, dan batasan firewall hanya relevan untuk deployment
+produksi (lihat bagian sebelumnya).
 
 Docker Compose memakai bind mount dan hot reload saat development. Perubahan
 source Python/TypeScript/CSS langsung terlihat tanpa build atau restart.
@@ -72,11 +87,11 @@ Migrasi terkait: `0012_school_profile`.
 
 E-Rapor admin-only tersedia melalui menu **E-Rapor**. Admin memilih tahun ajaran, semester (Ganjil/Genap), rombel, dan mata pelajaran, lalu mengisi nilai. Tersedia tiga mode:
 
-- **KKM** — sesuai rapor sekolah saat ini: KKM, nilai angka, nilai dalam kata, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, aspek kepribadian, absensi. Rapor diusahakan satu halaman A4; jika konten tidak muat, PDF otomatis memakai kertas F4/Legal Indonesia (215 × 330 mm). Kolom Nilai Huruf tetap satu baris dan kolom Deskripsi Capaian dapat dibungkus.
+- **KKM** — sesuai rapor sekolah saat ini: KKM, nilai angka, nilai dalam kata, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, aspek kepribadian, absensi. Ukuran kertas (A4, F4, atau kustom 200–330 × 200–500 mm) dan margin diatur eksplisit di **Pengaturan Kertas**; tidak ada lagi fallback otomatis A4 → F4, sehingga rapor panjang dapat terpecah ke halaman berikutnya bila konten melebihi kertas yang dipilih. Kolom Nilai Huruf tetap satu baris dan kolom Deskripsi Capaian dapat dibungkus.
 - **K13** — nilai pengetahuan/keterampilan.
 - **Kurikulum Merdeka** — nilai akhir dan deskripsi.
 
-Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF A4 satuan atau batch. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
+Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF (A4/F4/kustom) satuan atau batch. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
 
 Tempat rapor diatur sekali di **Konfigurasi Sekolah → Tempat Rapor**. Nama orang tua/wali diambil dari master siswa. Tanggal rapor diisi otomatis dari tanggal finalisasi (Asia/Makassar), bukan input manual.
 
@@ -85,7 +100,7 @@ Konfigurasi environment:
 - `REPORT_GRADING_MODE=KKM` (default Docker Compose; dapat diubah ke `K13`/`MERDEKA`)
 - `REPORT_BATCH_LIMIT=500`
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`.
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`.
 
 ## Menjalankan lokal
 
@@ -153,4 +168,4 @@ Frontend end-to-end testing with Playwright uses its own disposable database and
 
 ## Status MVP
 
-Sudah tersedia auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, kartu pelajar/ujian, laporan ekspor, upload foto, konfigurasi sekolah, dan E-Rapor admin-only, beserta migration dan halaman admin mobile-first.
+Rilis stabil **1.0.0** mencakup auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Ekstrakurikuler/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan PDF/Excel, upload foto, konfigurasi sekolah, serta E-Rapor Admin dan Guru (KKM/K13/Merdeka, pengaturan kertas, PDF satuan/batch), beserta 18 migrasi Alembic dan UI mobile-first.

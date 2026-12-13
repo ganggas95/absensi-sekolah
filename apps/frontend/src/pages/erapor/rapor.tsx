@@ -1,9 +1,18 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  Plus,
+  Save,
+  Settings2,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { useRouter } from "next/router";
 import AdminLayout from "../../components/AdminLayout";
 import ModalDialog from "../../components/ModalDialog";
+import PaperSettingsModal from "../../components/erapor/PaperSettingsModal";
 import Toast from "../../components/Toast";
 import { api } from "../../services/api";
 import type {
@@ -14,6 +23,8 @@ import type {
   MasterExtracurricular,
   ReportCard,
   ReportCardSummary,
+  ReportPaperSettings,
+  ReportPaperSettingsInput,
   Rombel,
   Semester,
   Student,
@@ -158,6 +169,8 @@ export default function ERaporCardsPage() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [form, setForm] = useState<CardForm>(() => emptyForm());
   const [addSubjectId, setAddSubjectId] = useState("");
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [paperError, setPaperError] = useState<string | null>(null);
   const queryInitialised = useRef(false);
 
   const studentId = typeof router.query.student_id === "string" ? router.query.student_id : "";
@@ -307,6 +320,20 @@ export default function ERaporCardsPage() {
   const mode = form.grading_mode;
   const headmasterName =
     cardQuery.data?.headmaster_name || profile.data?.current_headmaster_name || null;
+  const paper = profile.data?.paper;
+  const paperLabel = paper
+    ? `Kertas: ${
+        paper.size === "CUSTOM"
+          ? `Custom ${paper.custom_width_mm} × ${paper.custom_height_mm} mm`
+          : paper.size
+      } · Margin ${
+        paper.margin === "NARROW"
+          ? "Narrow"
+          : paper.margin === "MODERATE"
+            ? "Moderate"
+            : "Normal"
+      }`
+    : "Kertas: -";
 
   const cardsByStudent = useMemo(
     () => new Map((cards.data?.items || []).map((card) => [card.student_id, card])),
@@ -325,6 +352,28 @@ export default function ERaporCardsPage() {
       return true;
     });
   }, [students.data, cardsByStudent, search, statusFilter]);
+
+  const savePaper = useMutation({
+    mutationFn: async (input: ReportPaperSettingsInput) =>
+      (await api.put("/erapor/paper-settings", input)).data as ReportPaperSettings,
+    onSuccess: async (paper) => {
+      queryClient.setQueryData<ERaporProfile>(["erapor", "profile"], (current) =>
+        current ? { ...current, paper } : current,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["erapor", "profile"] });
+      setPaperOpen(false);
+      setPaperError(null);
+      setToast({
+        title: "Pengaturan kertas disimpan",
+        message: "Ukuran kertas dan margin rapor berhasil diperbarui.",
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setPaperError(
+        errorMessage(error, "Pengaturan kertas gagal disimpan. Periksa kembali nilai."),
+      ),
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -488,6 +537,11 @@ export default function ERaporCardsPage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function openPaperSettings() {
+    setPaperError(null);
+    setPaperOpen(true);
+  }
+
   function updateSubject(index: number, key: keyof CardSubjectRow, value: string) {
     setForm((current) => ({
       ...current,
@@ -641,6 +695,15 @@ export default function ERaporCardsPage() {
                   <Download size={16} aria-hidden="true" />
                   Batch PDF
                 </button>
+                <button
+                  type="button"
+                  className="button-with-icon"
+                  onClick={openPaperSettings}
+                  disabled={!profile.data}
+                >
+                  <Settings2 size={16} aria-hidden="true" />
+                  Pengaturan Kertas
+                </button>
                 <button type="button" className="button-with-icon" onClick={openFilters}>
                   <SlidersHorizontal size={16} aria-hidden="true" />
                   Filter
@@ -650,7 +713,8 @@ export default function ERaporCardsPage() {
             <p className="erapor-context-summary">
               {years.data?.find((year) => year.id === academicYearId)?.year_name || "-"} ·{" "}
               {semester === "GANJIL" ? "Ganjil" : "Genap"} ·{" "}
-              {rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "Semua kelas"}
+              {rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "Semua kelas"}{" "}
+              · <span className="erapor-paper-summary">{paperLabel}</span>
             </p>
             <div className="erapor-table-wrap">
               <table className="reports-table">
@@ -710,6 +774,15 @@ export default function ERaporCardsPage() {
                 <button
                   type="button"
                   className="button-with-icon"
+                  onClick={openPaperSettings}
+                  disabled={!profile.data}
+                >
+                  <Settings2 size={16} aria-hidden="true" />
+                  Pengaturan Kertas
+                </button>
+                <button
+                  type="button"
+                  className="button-with-icon"
                   onClick={downloadPdf}
                 >
                   <Download size={16} aria-hidden="true" />
@@ -724,7 +797,8 @@ export default function ERaporCardsPage() {
             <p className="erapor-context-summary">
               {years.data?.find((year) => year.id === academicYearId)?.year_name || "-"} ·{" "}
               {semester === "GANJIL" ? "Ganjil" : "Genap"} ·{" "}
-              {cardQuery.data?.rombel_name || rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "-"}
+              {cardQuery.data?.rombel_name || rombels.data?.find((rombel) => rombel.id === rombelId)?.name || "-"}{" "}
+              · <span className="erapor-paper-summary">{paperLabel}</span>
             </p>
             <p className={`erapor-headmaster-note ${headmasterName ? "" : "warning"}`}>
               Kepala Sekolah: <strong>{headmasterName || "Belum diatur"}</strong>
@@ -1208,6 +1282,15 @@ export default function ERaporCardsPage() {
           </div>
         </form>
       </ModalDialog>
+
+      <PaperSettingsModal
+        open={paperOpen}
+        settings={profile.data?.paper || null}
+        saving={savePaper.isPending}
+        error={paperError}
+        onClose={() => setPaperOpen(false)}
+        onSave={(input) => savePaper.mutate(input)}
+      />
     </AdminLayout>
   );
 }

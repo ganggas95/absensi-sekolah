@@ -3,6 +3,8 @@ name: Backend Tests
 on:
   pull_request:
   push:
+    branches:
+      - "**"
 
 jobs:
   pytest:
@@ -23,6 +25,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Check release version consistency
+        run: python3 scripts/version.py check
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

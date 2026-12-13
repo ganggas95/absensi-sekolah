@@ -6,12 +6,10 @@ import AdminLayout from "../components/AdminLayout";
 import Toast from "../components/Toast";
 import { api } from "../services/api";
 import type {
-  AcademicYear,
+  ERaporContext,
   ERaporOverview,
-  ERaporProfile,
   GradeMatrix,
   ReportStatus,
-  Rombel,
   Semester,
   SubjectOption,
 } from "../types";
@@ -76,24 +74,17 @@ export default function ERaporInputPage() {
   const [rows, setRows] = useState<GradeRow[]>([]);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const years = useQuery<AcademicYear[]>({
-    queryKey: ["academic-years"],
-    queryFn: async () => (await api.get("/management/academic-years")).data,
+  const context = useQuery<ERaporContext>({
+    queryKey: ["erapor", "context"],
+    queryFn: async () => (await api.get("/erapor/context")).data,
   });
-  const profile = useQuery<ERaporProfile>({
-    queryKey: ["erapor", "profile"],
-    queryFn: async () => (await api.get("/erapor/profile")).data,
-  });
-  const rombels = useQuery<Rombel[]>({
-    queryKey: ["erapor", "rombels", academicYearId],
-    queryFn: async () =>
-      (
-        await api.get("/management/rombels", {
-          params: { academic_year_id: academicYearId, limit: 100 },
-        })
-      ).data,
-    enabled: Boolean(academicYearId),
-  });
+  const years = context.data?.academic_years || [];
+  const rombels = context.data?.rombels || [];
+  const isAdmin = context.data?.role === "ADMIN";
+  const yearRombels = useMemo(
+    () => rombels.filter((rombel) => rombel.academic_year_id === academicYearId),
+    [rombels, academicYearId],
+  );
   const subjects = useQuery<SubjectOption[]>({
     queryKey: ["erapor", "subjects", academicYearId, rombelId, semester],
     queryFn: async () =>
@@ -139,20 +130,20 @@ export default function ERaporInputPage() {
   });
 
   useEffect(() => {
-    if (academicYearId || !years.data?.length) return;
-    const active = years.data.find((year) => year.is_active);
-    setAcademicYearId(active?.id || years.data[0].id);
-  }, [academicYearId, years.data]);
+    if (academicYearId || !years.length) return;
+    const active = years.find((year) => year.is_active);
+    setAcademicYearId(active?.id || years[0].id);
+  }, [academicYearId, years]);
 
   useEffect(() => {
-    if (!rombels.data?.length) {
+    if (!yearRombels.length) {
       setRombelId("");
       return;
     }
-    if (!rombels.data.some((rombel) => rombel.id === rombelId)) {
-      setRombelId(rombels.data[0].id);
+    if (!yearRombels.some((rombel) => rombel.id === rombelId)) {
+      setRombelId(yearRombels[0].id);
     }
-  }, [rombels.data, rombelId]);
+  }, [yearRombels, rombelId]);
 
   useEffect(() => {
     if (!subjects.data?.length) {
@@ -168,20 +159,33 @@ export default function ERaporInputPage() {
     if (grades.data) setRows(grades.data.students.map(toRow));
   }, [grades.data]);
 
-  const mode = profile.data?.grading_mode || "K13";
+  const mode = context.data?.grading_mode || "K13";
 
   const selectedYear = useMemo(
-    () => years.data?.find((year) => year.id === academicYearId),
-    [years.data, academicYearId],
+    () => years.find((year) => year.id === academicYearId),
+    [years, academicYearId],
   );
   const selectedRombel = useMemo(
-    () => rombels.data?.find((rombel) => rombel.id === rombelId),
-    [rombels.data, rombelId],
+    () => rombels.find((rombel) => rombel.id === rombelId),
+    [rombels, rombelId],
   );
   const selectedSubject = useMemo(
     () => subjects.data?.find((subject) => subject.id === subjectId),
     [subjects.data, subjectId],
   );
+  const homeroomNames = rombels
+    .filter((rombel) => rombel.is_homeroom)
+    .map((rombel) => rombel.name);
+  const subjectNames = context.data?.subject_names || [];
+  const roleLabel = isAdmin
+    ? "Admin"
+    : context.data?.is_homeroom_teacher && context.data?.is_subject_teacher
+      ? "Wali Kelas + Guru Mapel"
+      : context.data?.is_homeroom_teacher
+        ? "Wali Kelas"
+        : context.data?.is_subject_teacher
+          ? "Guru Mapel"
+          : "Belum ada penugasan";
 
   useEffect(() => {
     if (!grades.data) return;
@@ -254,9 +258,12 @@ export default function ERaporInputPage() {
 
   return (
     <AdminLayout
-      adminOnly
       title="Input Nilai E-Rapor"
-      description="Input nilai per tahun ajaran, semester, rombel, dan mata pelajaran."
+      description={
+        isAdmin
+          ? "Input nilai per tahun ajaran, semester, rombel, dan mata pelajaran."
+          : "Input nilai sesuai penugasan wali kelas dan mata pelajaran Anda."
+      }
     >
       {toast && (
         <Toast
@@ -266,6 +273,24 @@ export default function ERaporInputPage() {
           onClose={() => setToast(null)}
         />
       )}
+      {context.isPending && <p className="muted">Memuat penugasan e-Rapor...</p>}
+      {context.isError && (
+        <p className="error" role="alert">
+          Penugasan e-Rapor gagal dimuat. Periksa koneksi lalu coba lagi.
+        </p>
+      )}
+      {!context.isPending && !context.isError && !isAdmin && !rombels.length && (
+        <section className="panel erapor-empty-scope">
+          <p className="eyebrow">PENUGASAN E-RAPOR</p>
+          <h3>Belum ada kelas yang dapat dinilai</h3>
+          <p className="muted">
+            Pastikan Anda tercatat sebagai wali kelas, mata pelajaran yang diampu
+            sudah diatur, dan jadwal KBM untuk mapel tersebut sudah dibuat. Hubungi
+            admin bila penugasan belum lengkap.
+          </p>
+        </section>
+      )}
+      {!context.isPending && !context.isError && (isAdmin || rombels.length > 0) && (
       <form className="erapor-page" onSubmit={submit}>
         <section className="panel erapor-context">
           <div className="panel-heading">
@@ -285,7 +310,7 @@ export default function ERaporInputPage() {
                 value={academicYearId}
                 onChange={(event) => setAcademicYearId(event.target.value)}
               >
-                {years.data?.map((year) => (
+                {years.map((year) => (
                   <option key={year.id} value={year.id}>
                     {year.year_name}
                   </option>
@@ -313,9 +338,10 @@ export default function ERaporInputPage() {
                 value={rombelId}
                 onChange={(event) => setRombelId(event.target.value)}
               >
-                {rombels.data?.map((rombel) => (
+                {yearRombels.map((rombel) => (
                   <option key={rombel.id} value={rombel.id}>
                     {rombel.name}
+                    {rombel.is_homeroom ? " (wali kelas)" : ""}
                   </option>
                 ))}
               </select>
@@ -330,7 +356,7 @@ export default function ERaporInputPage() {
                 {subjects.data?.map((subject) => (
                   <option key={subject.id} value={subject.id}>
                     {subject.name}
-                    {subject.in_schedule ? "" : " (di luar jadwal)"}
+                    {!subject.in_schedule ? " (di luar jadwal)" : ""}
                   </option>
                 ))}
               </select>
@@ -350,6 +376,32 @@ export default function ERaporInputPage() {
               </label>
             )}
           </div>
+          <div className="erapor-teacher-scope">
+            <span
+              className={`erapor-role-badge ${
+                context.data?.is_homeroom_teacher && context.data?.is_subject_teacher
+                  ? "combined"
+                  : context.data?.is_homeroom_teacher
+                    ? "homeroom"
+                    : context.data?.is_subject_teacher
+                      ? "subject"
+                      : ""
+              }`}
+            >
+              {roleLabel}
+            </span>
+            {!isAdmin && homeroomNames.length > 0 && (
+              <span>Wali kelas: {homeroomNames.join(", ")}</span>
+            )}
+            {!isAdmin && subjectNames.length > 0 && (
+              <span>Guru mapel: {subjectNames.join(", ")}</span>
+            )}
+          </div>
+          {selectedRombel && !subjects.isPending && !subjects.isError && !subjects.data?.length && (
+            <p className="muted" role="status">
+              Tidak ada mata pelajaran yang dapat Anda nilai di kelas ini.
+            </p>
+          )}
           {selectedYear && selectedRombel && selectedSubject && (
             <p className="erapor-context-summary">
               {selectedYear.year_name} · {semester === "GANJIL" ? "Ganjil" : "Genap"} ·{" "}
@@ -387,7 +439,10 @@ export default function ERaporInputPage() {
             <p className="muted">Tidak ada siswa aktif di rombel ini.</p>
           )}
           {rows.length > 0 && (
-            <div className="erapor-table-wrap">
+            <div
+              className="erapor-table-wrap"
+              data-grades-subject={grades.data?.subject_id || ""}
+            >
               <table className="reports-table erapor-grade-table">
                 <thead>
                   <tr>
@@ -411,7 +466,7 @@ export default function ERaporInputPage() {
                     {mode !== "KKM" && <th>Predikat</th>}
                     <th>Deskripsi</th>
                     <th>Status</th>
-                    <th>Aksi</th>
+                    {isAdmin && <th>Aksi</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -496,23 +551,25 @@ export default function ERaporInputPage() {
                         />
                       </td>
                       <td data-label="Status">{row.status || "BELUM ADA"}</td>
-                      <td data-label="Aksi">
-                        <Link
-                          className="button-with-icon"
-                          href={{
-                            pathname: "/erapor/rapor",
-                            query: {
-                              academic_year_id: academicYearId,
-                              semester,
-                              rombel_id: rombelId,
-                              student_id: row.student_id,
-                            },
-                          }}
-                        >
-                          <ExternalLink size={14} aria-hidden="true" />
-                          Rapor
-                        </Link>
-                      </td>
+                      {isAdmin && (
+                        <td data-label="Aksi">
+                          <Link
+                            className="button-with-icon"
+                            href={{
+                              pathname: "/erapor/rapor",
+                              query: {
+                                academic_year_id: academicYearId,
+                                semester,
+                                rombel_id: rombelId,
+                                student_id: row.student_id,
+                              },
+                            }}
+                          >
+                            <ExternalLink size={14} aria-hidden="true" />
+                            Rapor
+                          </Link>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -521,6 +578,7 @@ export default function ERaporInputPage() {
           )}
         </section>
       </form>
+      )}
     </AdminLayout>
   );
 }

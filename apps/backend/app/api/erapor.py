@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.db import get_db
-from app.deps import require_admin
+from app.deps import current_user, require_admin
 from app.models import (
     AcademicYear,
     ReportCard,
@@ -22,17 +22,22 @@ from app.models import (
     User,
 )
 from app.schemas import (
+    AcademicYearOut,
     BatchGradesOut,
     BatchGradesRequest,
     BatchPdfRequest,
+    ERaporContextOut,
     ERaporOverview,
     ERaporProfile,
+    ERaporRombelOption,
     GradeMatrixOut,
     GradeMatrixStudent,
     PaginatedResponse,
     ReportCardOut,
     ReportCardSummary,
     ReportCardUpdate,
+    ReportPaperSettingsOut,
+    ReportPaperSettingsUpdate,
     SubjectOption,
 )
 from app.services.report_cards import (
@@ -52,9 +57,17 @@ from app.services.report_cards import (
     update_card_extracurriculars,
     update_card_subjects,
 )
+from app.services.report_paper import ReportPaper, paper_for_profile
+from app.services.erapor_access import (
+    context_years_and_rombels,
+    require_rombel_access,
+    require_subject_access,
+    resolve_erapor_scope,
+)
 from app.services.attendance_records import local_today
 from app.services.school_profile import (
     current_headmaster,
+    ensure_school_profile,
     get_school_branding,
     get_school_profile,
     headmaster_for_date,
@@ -92,6 +105,19 @@ def _card_or_404(
 
 def _entry_row(card: ReportCard, subject_id: UUID) -> ReportCardSubject | None:
     return next((row for row in card.subjects if row.subject_id == subject_id), None)
+
+
+def _paper_out(paper: ReportPaper) -> ReportPaperSettingsOut:
+    return ReportPaperSettingsOut(
+        size=paper.size,
+        margin=paper.margin,
+        custom_width_mm=paper.custom_width_mm,
+        custom_height_mm=paper.custom_height_mm,
+        page_width_mm=paper.page_width_mm,
+        page_height_mm=paper.page_height_mm,
+        margins_mm=paper.margins_mm,
+        content_width_mm=paper.content_width_mm,
+    )
 
 
 def _upsert_subject_row(
@@ -165,7 +191,65 @@ def erapor_profile(
         batch_limit=get_settings().report_batch_limit,
         current_headmaster_name=headmaster.name if headmaster else None,
         school_report_place=branding.report_place,
+        paper=_paper_out(paper_for_profile(get_school_profile(db))),
     )
+
+
+@router.get("/context", response_model=ERaporContextOut)
+def erapor_context(
+    current: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    scope = resolve_erapor_scope(db, current)
+    years, rombels = context_years_and_rombels(db, scope)
+    homeroom_ids = set(scope.homeroom_rombel_ids)
+    return ERaporContextOut(
+        role=current.role,
+        teacher_id=scope.teacher_id,
+        is_homeroom_teacher=scope.is_homeroom_teacher,
+        is_subject_teacher=scope.is_subject_teacher,
+        subject_names=list(scope.subject_names),
+        grading_mode=settings_grading_mode(),
+        academic_years=[
+            AcademicYearOut.model_validate(year) for year in years
+        ],
+        rombels=[
+            ERaporRombelOption(
+                id=rombel.id,
+                name=rombel.name,
+                class_level=rombel.class_level,
+                academic_year_id=rombel.academic_year_id,
+                is_homeroom=rombel.id in homeroom_ids,
+            )
+            for rombel in rombels
+        ],
+    )
+
+
+@router.get("/paper-settings", response_model=ReportPaperSettingsOut)
+def get_paper_settings(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return _paper_out(paper_for_profile(get_school_profile(db)))
+
+
+@router.put("/paper-settings", response_model=ReportPaperSettingsOut)
+def update_paper_settings(
+    payload: ReportPaperSettingsUpdate,
+    current: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    profile = ensure_school_profile(db, current)
+    profile.report_paper_size = payload.size.value
+    profile.report_paper_width_mm = payload.custom_width_mm
+    profile.report_paper_height_mm = payload.custom_height_mm
+    profile.report_margin = payload.margin.value
+    profile.updated_by = current.id
+    profile.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(profile)
+    return _paper_out(paper_for_profile(profile))
 
 
 @router.get("/subjects", response_model=list[SubjectOption])
@@ -173,10 +257,12 @@ def list_subject_options(
     academic_year_id: UUID,
     rombel_id: UUID,
     semester: Semester | None = None,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
+    scope = resolve_erapor_scope(db, current)
+    require_rombel_access(scope, academic_year_id, rombel_id)
     expected = get_expected_subjects(db, academic_year_id, rombel_id)
     graded_ids = (
         get_graded_subject_ids(db, academic_year_id, semester, rombel_id)
@@ -193,6 +279,9 @@ def list_subject_options(
     by_id = {subject.id: subject for subject in expected}
     for subject in active_subjects:
         by_id.setdefault(subject.id, subject)
+    allowed_ids = scope.allowed_subject_ids(
+        academic_year_id, rombel_id, set(by_id.keys())
+    )
     return [
         SubjectOption(
             id=subject.id,
@@ -208,7 +297,7 @@ def list_subject_options(
             has_grades=subject.id in graded_ids,
         )
         for subject in sorted(
-            by_id.values(),
+            (subject for subject in by_id.values() if subject.id in allowed_ids),
             key=lambda item: (
                 effective_subject_sort_order(item.sort_order),
                 item.name.lower(),
@@ -222,10 +311,12 @@ def overview(
     academic_year_id: UUID,
     semester: Semester,
     rombel_id: UUID,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
+    scope = resolve_erapor_scope(db, current)
+    require_rombel_access(scope, academic_year_id, rombel_id)
     students = (
         db.query(func.count(Student.id))
         .filter(Student.rombel_id == rombel_id, Student.is_active.is_(True))
@@ -277,10 +368,12 @@ def grade_matrix(
     semester: Semester,
     rombel_id: UUID,
     subject_id: UUID,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
+    scope = resolve_erapor_scope(db, current)
+    require_subject_access(scope, academic_year_id, rombel_id, subject_id)
     subject = db.get(Subject, subject_id)
     if not subject:
         raise HTTPException(status_code=404, detail="Mata pelajaran tidak ditemukan")
@@ -353,10 +446,14 @@ def grade_matrix(
 @router.put("/grades", response_model=BatchGradesOut)
 def save_grades(
     payload: BatchGradesRequest,
-    current: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, payload.academic_year_id, payload.rombel_id)
+    scope = resolve_erapor_scope(db, current)
+    require_subject_access(
+        scope, payload.academic_year_id, payload.rombel_id, payload.subject_id
+    )
     subject = db.get(Subject, payload.subject_id)
     if not subject:
         raise HTTPException(status_code=404, detail="Mata pelajaran tidak ditemukan")
@@ -675,6 +772,7 @@ def export_report_card(
         branding,
         {card.id: resolve_headmaster_name(db, card)},
         rank_info,
+        paper=paper_for_profile(get_school_profile(db)),
     )
     filename = f"rapor-{card.nisn or student_id}-{card.semester.value.lower()}.pdf"
     return _pdf_response(pdf, filename)
@@ -716,7 +814,13 @@ def export_report_cards(
     rank_info = class_rank_map(
         db, payload.academic_year_id, payload.semester, payload.rombel_id
     )
-    pdf = create_report_card_pdf(cards, branding, headmaster_names, rank_info)
+    pdf = create_report_card_pdf(
+        cards,
+        branding,
+        headmaster_names,
+        rank_info,
+        paper=paper_for_profile(get_school_profile(db)),
+    )
     return _pdf_response(pdf, "rapor-batch.pdf")
 
 

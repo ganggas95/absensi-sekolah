@@ -16,6 +16,7 @@ async function verifyPdf(download: Download) {
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
   const content = Buffer.concat(chunks);
   expect(content.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(content.includes(Buffer.from("/MediaBox [ 0 0 595"))).toBe(true);
   expect(content.includes(Buffer.from("Cambria"))).toBe(true);
   expect(content.includes(Buffer.from("Helvetica"))).toBe(false);
 }

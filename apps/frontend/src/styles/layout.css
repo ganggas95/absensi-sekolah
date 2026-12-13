@@ -193,6 +193,14 @@
     flex: 1;
 }
 
+.sidebar-version {
+    padding: 10px 8px 0;
+    color: #7181a1;
+    font-size: 10px;
+    letter-spacing: .04em;
+    text-align: right;
+}
+
 .user-meta strong, .user-meta span {
     display: block;
     overflow: hidden;

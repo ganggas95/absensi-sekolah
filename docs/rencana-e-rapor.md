@@ -1,9 +1,9 @@
-# Rencana Feature E-Rapor (Input Nilai oleh Admin)
+# Rencana Feature E-Rapor (Input Nilai oleh Admin dan Guru)
 
-**Status: MVP IMPLEMENTED** — backend dan frontend admin-only sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, input guru/portal orang tua) masih di luar MVP. Nilai pada fase awal **hanya diinput oleh Admin**.
+**Status: MVP IMPLEMENTED + GURU SCOPED** — backend dan frontend admin sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Input nilai oleh **guru** sudah ditambahkan dengan scope wali kelas/guru mapel tanpa migrasi baru. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, portal orang tua) masih di luar MVP. Finalisasi tetap dilakukan oleh Admin.
 
 **Tanggal disusun:** 2 Desember 2026
-**Pembaruan:** Master **Ekstrakurikuler per tahun ajaran**, tempat rapor global, nama orang tua dari data siswa, dan tanggal rapor dari finalisasi ditambahkan melalui migrasi `0016_ekstrakurikuler`. Template **KKM** satu halaman (A4, fallback F4; sesuai rapor sekolah: yayasan/akreditasi, NIS, kelas, KKM, nilai angka/huruf, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, kepribadian, absensi, tanda tangan) ditambahkan melalui migrasi `0015_kkm_rapor`. Mode K13/Merdeka tetap tersedia.
+**Pembaruan:** Master **Ekstrakurikuler per tahun ajaran**, tempat rapor global, nama orang tua dari data siswa, dan tanggal rapor dari finalisasi ditambahkan melalui migrasi `0016_ekstrakurikuler`. Template **KKM** satu halaman (A4/F4 sesuai pengaturan kertas; sesuai rapor sekolah: yayasan/akreditasi, NIS, kelas, KKM, nilai angka/huruf, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, kepribadian, absensi, tanda tangan) ditambahkan melalui migrasi `0015_kkm_rapor`. Mode K13/Merdeka tetap tersedia. PRD mobile Guru tersedia di [PRD Input Nilai E-Rapor Mobile](prd-erapor-guru-mobile.md).
 **Cakupan:** aplikasi Absensi Siswa SMPI Bina Cendekia Aqwam (monorepo FastAPI + Next.js)
 
 ---
@@ -37,8 +37,9 @@ Fitur **Konfigurasi Sekolah** (nama, alamat, logo, NPSN, riwayat kepala sekolah,
 
 1. Admin dapat menyimpan nilai per siswa, per mata pelajaran, per tahun ajaran, dan semester.
 2. Admin dapat melihat rapor lengkap seorang siswa, mengisi catatan wali kelas dan ringkasan kehadiran, lalu memfinalisasi dan mencetaknya.
-3. Nilai tersimpan terpusat di server, tervalidasi, dan tidak dapat diubah setelah rapor difinalisasi tanpa dibuka kembali oleh Admin.
-4. Skema siap dikembangkan ke input oleh guru, portal orang tua, dan impor Excel tanpa membongkar model data.
+3. Guru dapat mengisi nilai sesuai penugasan: wali kelas untuk semua mapel di kelasnya, guru mapel untuk mapel yang diampu di kelas yang dijadwalkan (dengan fallback bila mapel belum dijadwalkan).
+4. Nilai tersimpan terpusat di server, tervalidasi, dan tidak dapat diubah setelah rapor difinalisasi tanpa dibuka kembali oleh Admin.
+5. Skema siap dikembangkan ke portal orang tua dan impor Excel tanpa membongkar model data.
 
 ### Kriteria sukses
 
@@ -106,7 +107,8 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 
 ### 4.2 Di luar cakupan MVP
 
-- Input nilai oleh guru, portal siswa/orang tua, dan login siswa.
+- Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, dan PDF oleh guru (semuanya tetap Admin). Input nilai guru sendiri sudah termasuk scope §4.5.
+- Portal siswa/orang tua dan login siswa.
 - Nilai sikap/spiritual/sosial, P5, ekstrakurikuler, ranking, dan rekap lintas semester.
 - Rekap kehadiran otomatis dari `daily_attendances` (butuh definisi rentang semester).
 - Impor Excel (fase 2), integrasi Dapodik/e-Rapor Kemdikbud, tanda tangan digital/QR verifikasi.
@@ -127,7 +129,7 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 7. **Kehadiran manual** pada MVP karena tidak ada rentang tanggal semester. Bantuan “hitung dari absensi” ditunda sampai ada `report_periods` dengan `start_date`/`end_date`.
 8. **Sekolah satu kurikulum utama**, tetapi mode penilaian disimpan per rapor agar histori aman. Default dari `REPORT_GRADING_MODE`.
 9. **PDF adalah dokumen resmi.** Data sekolah (nama, alamat, kota, NPSN, logo) diambil dari fitur **Konfigurasi Sekolah**; fallback ke aset/default bila belum diisi. Kepala sekolah diambil dari riwayat berdasarkan `report_date` dan disimpan sebagai snapshot di rapor. Lihat `docs/rencana-konfigurasi-sekolah.md`.
-10. **Admin-only.** Endpoint memakai `require_admin`; future teacher scoping dapat ditambahkan dengan memeriksa `teacher_subjects` dan jadwal.
+10. **Admin penuh, guru ter-scope.** Admin memakai `require_admin` untuk seluruh endpoint. Guru memakai `GET /erapor/context` dan scope dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan `schedule_events` KBM. Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin-only.
 11. **Batch PDF maksimum 500 rapor** untuk membatasi memori dan waktu proses.
 12. **Tidak ada penghapusan data permanen** kecuali rapor `DRAFT`; siswa/mapel dinonaktifkan, bukan dihapus, sehingga FK `RESTRICT` aman untuk histori.
 
@@ -150,6 +152,17 @@ Konsekuensi desain:
 - Finalisasi Ganjil tidak mengunci Genap; masing-masing memiliki status sendiri.
 - Tidak ada penyalinan nilai otomatis Ganjil → Genap pada MVP. Fitur “salin dari semester sebelumnya” dapat ditambahkan pada fase 2.
 - Kedua semester selalu tersedia untuk setiap tahun ajaran; tidak perlu membuat master data periode baru. Bila sekolah membutuhkan pengaturan tanggal, buka/tutup input, atau finalisasi massal per semester, tambahkan `report_periods` pada fase berikutnya.
+
+### 4.5 Scope input nilai guru
+
+Guru harus memiliki profil `Teacher` aktif. Scope diturunkan dari data yang sudah ada (tanpa tabel baru):
+
+- **Wali kelas** dari `rombels.homeroom_teacher_id`: semua mapel yang tersedia di rombelnya.
+- **Guru mapel** dari `teacher_subjects`: hanya mapel yang di-assign.
+- **Kelas guru mapel** dari `schedule_events` bertipe KBM, termasuk `additional_rombels`: guru hanya mengisi kelas tempat ia dijadwalkan untuk mapel tersebut.
+- **Fallback**: bila suatu mapel yang di-assign belum punya jadwal KBM sama sekali pada tahun ajaran itu, semua rombel tahun tersebut dibuka untuk mapel itu. Jika mapel sudah dijadwalkan (termasuk oleh guru lain), guru yang tidak punya pair jadwal tidak mendapat akses.
+- **Peran gabungan**: gabungan otomatis, tanpa mode ganda. Di kelas wali, semua mapel tersedia; di kelas lain, hanya mapel yang diampu menurut aturan jadwal/fallback.
+- **Yang tetap Admin**: finalisasi, buka kembali, catatan wali kelas, kehadiran, ekstrakurikuler, PDF satuan/batch, dan pengaturan kertas.
 
 ---
 
@@ -268,6 +281,7 @@ Backend:
 - `apps/backend/app/api/__init__.py` — registrasi router.
 - `apps/backend/app/api/school.py` — pemeriksaan rapor pada hapus tahun ajaran/rombel.
 - `apps/backend/app/services/report_cards.py` — hitung nilai/predikat, snapshot kepala sekolah, dan generator PDF.
+- `apps/backend/app/services/erapor_access.py` — scope wali kelas/guru mapel dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan jadwal KBM.
 - `apps/backend/app/services/school_profile.py` — sumber identitas sekolah dan resolusi kepala sekolah (fitur Konfigurasi Sekolah).
 - `apps/backend/app/core/config.py` — mode penilaian, batas batch, dan fallback identitas.
 - `apps/backend/alembic/versions/0013_erapor.py` — migrasi tabel/enum/constraint + `headmaster_name`.
@@ -395,10 +409,12 @@ Perilaku server:
 **`/erapor` — Input Nilai**
 
 - Selector utama: tahun ajaran, **semester (Ganjil/Genap)**, rombel, mapel (inline, karena ini kontrol utama halaman, bukan filter daftar).
+- Admin melihat semua tahun/rombel/mapel. Guru hanya melihat hasil `GET /erapor/context`: rombel wali kelas dan/atau kelas mapel yang dijadwalkan, dengan fallback bila mapel belum dijadwalkan.
+- Badge peran: `Admin`, `Wali Kelas`, `Guru Mapel`, atau `Wali Kelas + Guru Mapel`, disertai nama kelas wali dan mapel yang diampu.
 - Semester ditampilkan sebagai badge di header dan pada setiap rapor; mengganti semester memuat data yang berbeda.
 - Ringkasan progres: total siswa, terisi, draft, final.
-- Tabel: No, Nama, NISN, Pengetahuan, Keterampilan, Nilai Akhir (read-only), Predikat (read-only), Deskripsi, Status.
-- Tombol Simpan, Muat Ulang, dan tautan “Buka rapor siswa”.
+- Tabel: No, Nama, NISN, Pengetahuan, Keterampilan, Nilai Akhir (read-only), Predikat (read-only), Deskripsi, Status. Kolom “Aksi”/tautan rapor hanya untuk Admin.
+- Tombol Simpan. Tautan “Buka rapor siswa” hanya untuk Admin.
 - Mobile: tabel dapat digeser horizontal, kolom nama sticky, input minimal 44 px; status “belum disimpan” terlihat.
 
 **`/erapor/rapor` — Rapor Siswa**
@@ -412,18 +428,19 @@ Perilaku server:
 
 **Navigasi**
 
-- Grup **E-Rapor** di `apps/frontend/src/components/AdminLayout.tsx` berisi “Input Nilai” dan “Rapor Siswa”.
-- Grup hanya muncul untuk Admin; nav Guru yang sudah difilter tidak berubah.
+- Grup **E-Rapor** di `apps/frontend/src/components/AdminLayout.tsx` berisi “Input Nilai” dan “Rapor Siswa” untuk Admin.
+- Nav Guru memuat grup **E-Rapor → Input Nilai** (`/erapor`); “Rapor Siswa” tetap Admin-only.
+- Halaman `/erapor` memakai `GET /erapor/context` untuk kedua peran; `adminOnly` tidak dipakai pada halaman ini agar guru dapat masuk.
 
 ### 7.2 Komponen dan berkas
 
 - `apps/frontend/src/pages/erapor.tsx`
 - `apps/frontend/src/pages/erapor/rapor.tsx`
-- `apps/frontend/src/components/erapor/` (grade table, filter modal, report card editor, preview)
+- `apps/frontend/src/components/erapor/` (grade table, filter modal, report card editor, preview, `PaperSettingsModal`)
 - `apps/frontend/src/types/erapor.ts`
 - `apps/frontend/src/styles/erapor.css`, diimpor dari `apps/frontend/src/styles/globals.css`
 - `apps/frontend/src/components/AdminLayout.tsx` (tambah grup nav)
-- `apps/frontend/e2e/erapor.spec.ts`, pembaruan `pages.spec.ts` dan `auth.spec.ts`
+- `apps/frontend/e2e/erapor.spec.ts`, `apps/frontend/e2e/paper-settings.spec.ts`, pembaruan `pages.spec.ts` dan `auth.spec.ts`
 
 ### 7.3 UX dan aksesibilitas
 
@@ -439,7 +456,9 @@ Perilaku server:
 
 ## 8. Cetak PDF
 
-- A4 portrait, margin ±15 mm, satu rapor per halaman; batch memakai page break.
+- Ukuran kertas dan margin mengikuti pengaturan tersimpan di **Pengaturan Kertas Rapor** pada halaman Rapor Siswa: A4 (210 × 297 mm), F4 (215 × 330 mm), atau Custom Size, dengan margin Normal (15 mm), Moderate (12,5 mm), atau Narrow (10 mm). Default A4 + Normal; tidak ada lagi fallback otomatis A4 → F4. Jika isi rapor panjang, admin memilih F4 agar tetap satu halaman.
+- Batas Custom Size: lebar 200–330 mm, tinggi 200–500 mm, dan area cetak minimal 180 mm agar tabel rapor tidak melewati kertas.
+- Satu rapor per halaman; batch memakai page break. Rapor yang lebih panjang dari satu halaman akan berlanjut ke halaman berikutnya sesuai pengaturan kertas.
 - Header: logo sekolah dari Konfigurasi Sekolah (fallback `apps/backend/app/assets/logo.png`), nama sekolah, alamat/NPSN, judul “LAPORAN HASIL BELAJAR”.
 - Identitas: nama siswa, NISN, kelas, tahun ajaran, semester.
 - Tabel nilai:

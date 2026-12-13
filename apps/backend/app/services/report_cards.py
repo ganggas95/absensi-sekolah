@@ -5,7 +5,6 @@ from xml.sax.saxutils import escape
 
 from fastapi import HTTPException
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
@@ -49,6 +48,7 @@ from app.services.number_words import (
     integer_to_words_id,
     score_to_words,
 )
+from app.services.report_paper import DEFAULT_REPORT_PAPER, ReportPaper
 from app.services.school_profile import (
     SchoolBranding,
     current_headmaster,
@@ -954,19 +954,6 @@ KKM_GRADE_WIDTHS = (
     33 * mm,
     62 * mm,
 )
-F4 = (215 * mm, 330 * mm)
-A4_MARGINS = {
-    "leftMargin": 15 * mm,
-    "rightMargin": 15 * mm,
-    "topMargin": 10 * mm,
-    "bottomMargin": 10 * mm,
-}
-F4_MARGINS = {
-    "leftMargin": 10 * mm,
-    "rightMargin": 10 * mm,
-    "topMargin": 8 * mm,
-    "bottomMargin": 8 * mm,
-}
 
 
 def format_date_id(value: date | None) -> str:
@@ -1621,19 +1608,18 @@ def _build_report_card_pdf(
     branding: SchoolBranding,
     headmaster_names: dict,
     rank_info: dict,
-    pagesize,
-    margins: dict,
-) -> tuple[bytes, int]:
+    paper: ReportPaper,
+) -> bytes:
     register_report_card_fonts()
     output = BytesIO()
     document = SimpleDocTemplate(
         output,
-        pagesize=pagesize,
+        pagesize=paper.pagesize,
         title="Rapor Siswa",
         initialFontName=CAMBRIA_FONT,
         initialFontSize=10,
         initialLeading=12,
-        **margins,
+        **paper.margins,
     )
     flowables: list[object] = []
     for index, card in enumerate(cards):
@@ -1646,7 +1632,7 @@ def _build_report_card_pdf(
         else:
             flowables.extend(_card_flowables(card, branding, headmaster_names))
     document.build(flowables)
-    return output.getvalue(), document.page
+    return output.getvalue()
 
 
 def create_report_card_pdf(
@@ -1654,29 +1640,21 @@ def create_report_card_pdf(
     branding: SchoolBranding,
     headmaster_names: dict | None = None,
     rank_info: dict | None = None,
+    *,
+    paper: ReportPaper | None = None,
 ) -> bytes:
     headmaster_names = headmaster_names or {}
     rank_info = rank_info or {}
     if not cards:
         return b""
 
-    # Prefer A4. If any report needs more than one page, retry the whole
-    # document on F4 (215 x 330 mm) so each report stays on one page.
-    pdf, page_count = _build_report_card_pdf(
+    # The paper configuration is explicit. There is no silent A4 -> F4
+    # fallback: a long report can span pages until the admin picks a larger
+    # paper size in the report-card paper settings.
+    return _build_report_card_pdf(
         cards,
         branding,
         headmaster_names,
         rank_info,
-        A4,
-        A4_MARGINS,
+        paper or DEFAULT_REPORT_PAPER,
     )
-    if page_count > len(cards):
-        pdf, _ = _build_report_card_pdf(
-            cards,
-            branding,
-            headmaster_names,
-            rank_info,
-            F4,
-            F4_MARGINS,
-        )
-    return pdf

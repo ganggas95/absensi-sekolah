@@ -3,6 +3,14 @@ API Endpoint Specifications (FastAPI)
 All endpoints require Bearer Token Authentication unless specified.
 Base URL in Monorepo Environment: http://localhost:8000/api/v1
 
+System Router (/api/v1)
+
+GET /version: Public release/schema information. Returns `name`, `version`, `api_version` (`v1`), `git_sha`, `build_date`, and `database` (`revision` from `alembic_version`, `latest` head shipped with the build, `up_to_date`). No authentication and no secrets.
+
+GET /health: Liveness check returning `status`, `app`, and `version`. Also available as `/health`.
+
+GET /health/face: Face engine status (see Face section).
+
 Auth Router (/api/v1/auth)
 
 POST /login: Authenticate user & return JWT token.
@@ -187,26 +195,39 @@ School Configuration Router (`/api/v1/school-profile`):
 - `PUT /headmasters/{id}`: Admin. Updates a history row; period overlap and a second open-ended period are rejected.
 - `DELETE /headmasters/{id}`: Admin. Deletes a history row. Report cards retain their headmaster snapshot.
 
-E-Rapor Router (`/api/v1/erapor`, Admin only):
+E-Rapor Router (`/api/v1/erapor`, Admin and scoped Guru):
 
-- `GET /profile`: School identity from the configuration, default grading mode (`K13`, `MERDEKA`, or `KKM`), predicate thresholds, batch limit, the configured report place (`school_report_place`), and the currently active headmaster name (`current_headmaster_name`).
-- `GET /subjects?academic_year_id=&rombel_id=&semester=`: Active subjects plus subjects found in the rombel's KBM schedule and subjects that already have grades. Each row reports `in_schedule` and `has_grades`.
-- `GET /overview?academic_year_id=&semester=&rombel_id=`: Student, card, draft, final, graded-subject, and expected-subject counts.
-- `GET /grades?academic_year_id=&semester=&rombel_id=&subject_id=`: Grade matrix for one subject, including active students without a card.
-- `PUT /grades`: Atomic batch upsert for one subject. Creates missing cards, accepts `kkm` for KKM mode, computes `final_score` and `predicate` server-side, clears empty rows, and rejects finalized cards with 409 or invalid rows with 422.
-- `GET /cards?academic_year_id=&semester=&rombel_id=&status=&q=&page=&limit=`: Paginated report-card list.
-- `GET /cards/{student_id}?academic_year_id=&semester=`: Full report card with subjects, snapshots, attendance, notes, and status.
-- `PUT /cards/{student_id}?academic_year_id=&semester=`: Creates or updates a report card. `rombel_id` is required on creation; `subjects` replaces subject rows when supplied. KKM data (`grading_mode=KKM`, subject `kkm`/`final_score`, personality scores, and extracurriculars by `extracurricular_id`) is supported. Parent name and report place are derived from Student/School Configuration, not from this payload. Finalized cards cannot be edited.
-- `DELETE /cards/{student_id}?academic_year_id=&semester=`: Deletes a DRAFT card; FINAL cards return 409.
-- `POST /cards/{student_id}/finalize?academic_year_id=&semester=`: Requires at least one subject and a final score for every subject; KKM mode also requires a KKM per subject. Sets `FINAL`, refreshes identity snapshots (NIS, class level, parent, teacher/headmaster NIPs), sets `report_date` to the finalization date, copies the school report place, ensures every active extracurricular for the year has a row, and snapshots the headmaster active on that date.
+- `GET /context`: Admin or Guru. Returns the caller's role, teacher id, `is_homeroom_teacher`, `is_subject_teacher`, assigned `subject_names`, default `grading_mode`, and the allowed `academic_years` and `rombels` (with `is_homeroom`). Admin receives every year and rombel. A teacher without an active Teacher profile receives an empty list.
+- `GET /profile`: Admin. School identity from the configuration, default grading mode (`K13`, `MERDEKA`, or `KKM`), predicate thresholds, batch limit, the configured report place (`school_report_place`), the currently active headmaster name (`current_headmaster_name`), and the saved report paper settings (`paper`: size, margin, custom dimensions, page dimensions, margins, and printable width).
+- `GET /paper-settings`: Admin. Current report paper settings (`size` = `A4`/`F4`/`CUSTOM`, `margin` = `NORMAL`/`NARROW`/`MODERATE`, custom width/height, resolved page and margin dimensions, and printable width).
+- `PUT /paper-settings`: Admin. Replaces the saved paper settings with `size`, `margin`, `custom_width_mm`, and `custom_height_mm`. Custom width is 200–330 mm, custom height is 200–500 mm, and the printable width must be at least 180 mm (`422` otherwise). Only `CUSTOM` uses the custom dimensions; A4 is 210 × 297 mm and F4 is 215 × 330 mm. Margins are symmetric: Normal 15 mm, Moderate 12.5 mm, Narrow 10 mm.
+- `GET /subjects?academic_year_id=&rombel_id=&semester=`: Admin or scoped Guru. Active subjects plus subjects found in the rombel's KBM schedule and subjects that already have grades. A teacher only receives subjects they may grade in that rombel; a homeroom teacher receives every available subject in the homeroom. Each row reports `in_schedule` and `has_grades`.
+- `GET /overview?academic_year_id=&semester=&rombel_id=`: Admin or scoped Guru. Student, card, draft, final, graded-subject, and expected-subject counts. Teachers must have access to the rombel.
+- `GET /grades?academic_year_id=&semester=&rombel_id=&subject_id=`: Admin or scoped Guru. Grade matrix for one subject, including active students without a card. Teachers must have access to the rombel and subject.
+- `PUT /grades`: Admin or scoped Guru. Atomic batch upsert for one subject. Creates missing cards, accepts `kkm` for KKM mode, computes `final_score` and `predicate` server-side, clears empty rows, and rejects finalized cards with 409 or invalid rows with 422. Teachers receive 403 when the rombel or subject is outside their scope.
+- `GET /cards?academic_year_id=&semester=&rombel_id=&status=&q=&page=&limit=`: Admin. Paginated report-card list.
+- `GET /cards/{student_id}?academic_year_id=&semester=`: Admin. Full report card with subjects, snapshots, attendance, notes, and status.
+- `PUT /cards/{student_id}?academic_year_id=&semester=`: Admin. Creates or updates a report card. `rombel_id` is required on creation; `subjects` replaces subject rows when supplied. KKM data (`grading_mode=KKM`, subject `kkm`/`final_score`, personality scores, and extracurriculars by `extracurricular_id`) is supported. Parent name and report place are derived from Student/School Configuration, not from this payload. Finalized cards cannot be edited.
+- `DELETE /cards/{student_id}?academic_year_id=&semester=`: Admin. Deletes a DRAFT card; FINAL cards return 409.
+- `POST /cards/{student_id}/finalize?academic_year_id=&semester=`: Admin. Requires at least one subject and a final score for every subject; KKM mode also requires a KKM per subject. Sets `FINAL`, refreshes identity snapshots (NIS, class level, parent, teacher/headmaster NIPs), sets `report_date` to the finalization date, copies the school report place, ensures every active extracurricular for the year has a row, and snapshots the headmaster active on that date.
 - `POST /cards/{student_id}/reopen?academic_year_id=&semester=`: Admin-only unlock back to `DRAFT`.
-- `GET /cards/{student_id}/pdf?academic_year_id=&semester=`: A4/F4 report-card PDF. KKM mode uses a compact one-page template (KKM/nilai/huruf/deskripsi, totals/rank, extracurriculars, personality/attendance, notes/signatures); it uses A4 when it fits and F4 (215 × 330 mm) as a fallback. The Nilai Huruf column is kept on one line, while Deskripsi Capaian may wrap. The headmaster name uses the card snapshot, then the headmaster active on `report_date`, then the current active headmaster. DRAFT cards have no final date and are marked as draft; responses use `Cache-Control: private, no-store`.
-- `POST /batch-pdf`: Body `academic_year_id`, `semester`, `rombel_id`, optional `student_ids`. Returns one A4 PDF for the selected cards, limited by `REPORT_BATCH_LIMIT` (default 500).
+- `GET /cards/{student_id}/pdf?academic_year_id=&semester=`: Admin. Report-card PDF using the saved paper settings (A4/F4/Custom Size and Normal/Narrow/Moderate margin). The previous A4 → F4 fallback is removed; a long report spans pages until the admin selects a larger paper size. KKM mode uses a compact template (KKM/nilai/huruf/deskripsi, totals/rank, extracurriculars, personality/attendance, notes/signatures); the Nilai Huruf column is kept on one line, while Deskripsi Capaian may wrap. The headmaster name uses the card snapshot, then the headmaster active on `report_date`, then the current active headmaster. DRAFT cards have no final date and are marked as draft; responses use `Cache-Control: private, no-store`.
+- `POST /batch-pdf`: Admin. Body `academic_year_id`, `semester`, `rombel_id`, optional `student_ids`. Returns one PDF for the selected cards using the same saved paper settings, limited by `REPORT_BATCH_LIMIT` (default 500).
+
+Guru e-Rapor scope:
+
+- Requires an active `Teacher` profile. A teacher without one gets an empty `GET /context` and 403 on grade endpoints.
+- **Wali kelas** (`rombels.homeroom_teacher_id`) may grade every available subject in the homeroom.
+- **Guru mapel** is limited to subjects in `teacher_subjects`. The classes come from KBM `schedule_events` where the teacher is assigned, including `additional_rombels`.
+- If an assigned subject has **no KBM schedule at all** in that academic year, every rombel of that year is opened for that subject (fallback). If the subject is scheduled (including for another teacher), a teacher without a matching schedule pair gets no class for it.
+- A teacher with both roles gets the union: all subjects in the homeroom, plus scheduled/fallback subjects in other classes.
+- Admin-only endpoints remain `GET /profile`, `GET/PUT /paper-settings`, `/cards*`, finalize, reopen, single PDF, and batch PDF.
 
 E-Rapor configuration:
 
 - `REPORT_GRADING_MODE`: `K13` (code default), `MERDEKA`, or `KKM` (Docker Compose default).
 - `REPORT_BATCH_LIMIT`: maximum cards per batch PDF (default 500).
+- Report paper settings are stored on the singleton `school_profiles` row (`report_paper_size`, `report_paper_width_mm`, `report_paper_height_mm`, `report_margin`) and are edited through `PUT /erapor/paper-settings`. Defaults are A4, 210 × 297 mm, and Normal 15 mm.
 - School name/address/city/NPSN/logo/headmaster come from the School Configuration tables, not environment variables.
 - `report_cards.headmaster_name` is a snapshot taken at finalization. A historical print therefore keeps the headmaster active on the report date even if the history is edited later. When the snapshot is empty, PDF generation falls back to the headmaster active on `report_date`, then to the current active headmaster. Migration `0014_erapor_headmaster_backfill` fills empty snapshots on already-finalized cards.
 

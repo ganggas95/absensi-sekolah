@@ -1,0 +1,295 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag rilis yang sudah dibuat (mis. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  verify:
+    name: Verify version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      frontend_image: ${{ steps.meta.outputs.frontend_image }}
+      build_date: ${{ steps.meta.outputs.build_date }}
+      git_sha: ${{ steps.meta.outputs.git_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if [ -n "${INPUT_TAG:-}" ]; then
+            tag="$INPUT_TAG"
+          fi
+          version="${tag#v}"
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          repo="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "backend_image=${REGISTRY}/${owner}/${repo}-backend"
+            echo "frontend_image=${REGISTRY}/${owner}/${repo}-frontend"
+            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "git_sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check VERSION, CHANGELOG, and Alembic head
+        run: python3 scripts/version.py check --tag "${{ steps.meta.outputs.tag }}"
+      - name: Show release summary
+        run: python3 scripts/version.py info
+
+  backend-tests:
+    name: Backend tests
+    needs: verify
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: absensi_e2e
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e-only
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/backend/requirements-dev.txt
+      - name: Install backend dependencies
+        working-directory: apps/backend
+        run: pip install -r requirements-dev.txt
+      - name: Run backend tests
+        working-directory: apps/backend
+        env:
+          FACE_TEST_PG_URL: postgresql+psycopg://e2e:e2e-only@127.0.0.1:55432/absensi_e2e
+        run: python -m pytest -q
+
+  frontend-checks:
+    name: Frontend unit tests and build
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: apps/frontend
+        run: npm ci
+      - name: Run unit tests
+        working-directory: apps/frontend
+        run: npm run test:unit
+      - name: Build production bundle
+        working-directory: apps/frontend
+        env:
+          NEXT_PUBLIC_APP_VERSION: ${{ needs.verify.outputs.version }}
+          NEXT_PUBLIC_GIT_SHA: ${{ needs.verify.outputs.git_sha }}
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  frontend-e2e:
+    name: Frontend E2E
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: apps/frontend
+        run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('apps/frontend/package-lock.json') }}
+      - name: Install Chromium
+        working-directory: apps/frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run isolated frontend E2E suite
+        working-directory: apps/frontend
+        run: npm run e2e
+      - name: Upload Playwright diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-release-report
+          path: |
+            apps/frontend/playwright-report/
+            apps/frontend/test-results/
+          if-no-files-found: ignore
+
+  images:
+    name: Build and push images
+    needs: [verify, backend-tests, frontend-checks, frontend-e2e]
+    runs-on: ubuntu-latest
+    outputs:
+      backend_digest: ${{ steps.backend.outputs.digest }}
+      frontend_digest: ${{ steps.frontend.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image tags
+        id: tags
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          BACKEND_IMAGE: ${{ needs.verify.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.verify.outputs.frontend_image }}
+        run: |
+          set -euo pipefail
+          minor="${VERSION%.*}"
+          backend_tags="${BACKEND_IMAGE}:${VERSION},${BACKEND_IMAGE}:${minor}"
+          frontend_tags="${FRONTEND_IMAGE}:${VERSION},${FRONTEND_IMAGE}:${minor}"
+          if [ "$PRERELEASE" = "false" ]; then
+            backend_tags="${backend_tags},${BACKEND_IMAGE}:latest"
+            frontend_tags="${frontend_tags},${FRONTEND_IMAGE}:latest"
+          fi
+          {
+            echo "backend=${backend_tags}"
+            echo "frontend=${frontend_tags}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push backend
+        id: backend
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/backend
+          push: true
+          tags: ${{ steps.tags.outputs.backend }}
+          build-args: |
+            APP_VERSION=${{ needs.verify.outputs.version }}
+            GIT_SHA=${{ needs.verify.outputs.git_sha }}
+            BUILD_DATE=${{ needs.verify.outputs.build_date }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push frontend
+        id: frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/frontend
+          push: true
+          tags: ${{ steps.tags.outputs.frontend }}
+          build-args: |
+            APP_VERSION=${{ needs.verify.outputs.version }}
+            GIT_SHA=${{ needs.verify.outputs.git_sha }}
+            BUILD_DATE=${{ needs.verify.outputs.build_date }}
+            NEXT_PUBLIC_API_URL=/api/v1
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  release:
+    name: Publish GitHub Release
+    needs: [verify, images]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - name: Build release assets
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          BACKEND_IMAGE: ${{ needs.verify.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.verify.outputs.frontend_image }}
+          BACKEND_DIGEST: ${{ needs.images.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ needs.images.outputs.frontend_digest }}
+        run: |
+          set -euo pipefail
+          python3 scripts/version.py notes > release-notes.md
+          {
+            echo ""
+            echo "## Image container"
+            echo ""
+            echo "- Backend: \`${BACKEND_IMAGE}:${VERSION}\` (\`${BACKEND_DIGEST}\`)"
+            echo "- Frontend: \`${FRONTEND_IMAGE}:${VERSION}\` (\`${FRONTEND_DIGEST}\`)"
+            echo ""
+            echo "## Berkas deployment"
+            echo ""
+            echo "Unduh \`absensi-smpi-${VERSION}-deploy.tar.gz\` pada aset rilis, "
+            echo "lalu ikuti \`docs/production-deployment.md\`."
+            echo ""
+            echo "Database: jalankan migrasi ke Alembic head sebelum backend versi ini "
+            echo "dinyalakan (Compose produksi melakukannya otomatis lewat service \`migrate\`)."
+          } >> release-notes.md
+          tar -czf "absensi-smpi-${VERSION}-deploy.tar.gz" \
+            docker-compose.prod.yml \
+            .env.production.example \
+            nginx/default.prod.conf \
+            scripts/generate_intranet_cert.sh \
+            CHANGELOG.md
+          sha256sum "absensi-smpi-${VERSION}-deploy.tar.gz" > checksums.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(--title "Absensi Siswa SMPI ${VERSION}" --notes-file release-notes.md)
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "absensi-smpi-${VERSION}-deploy.tar.gz" checksums.txt \
+            "${args[@]}"

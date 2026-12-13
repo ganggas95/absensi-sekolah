@@ -54,6 +54,7 @@ from app.services.report_cards import (
     resolve_headmaster_name,
 )
 from app.services.number_words import score_to_words
+from app.services.report_paper import build_report_paper
 from app.services.school_profile import SchoolBranding
 
 
@@ -168,6 +169,40 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         assert profile.status_code == 200
         assert profile.json()["school_name"] == "SMPI E-Rapor"
         assert profile.json()["current_headmaster_name"] == "Kepala E-Rapor"
+        paper = profile.json()["paper"]
+        assert paper["size"] == "A4"
+        assert paper["margin"] == "NORMAL"
+        assert paper["content_width_mm"] == 180
+
+        paper_settings = client.get("/api/v1/erapor/paper-settings")
+        assert paper_settings.status_code == 200
+        assert paper_settings.json()["size"] == "A4"
+
+        saved_paper = client.put(
+            "/api/v1/erapor/paper-settings",
+            json={
+                "size": "F4",
+                "margin": "NARROW",
+                "custom_width_mm": 215,
+                "custom_height_mm": 330,
+            },
+        )
+        assert saved_paper.status_code == 200
+        assert saved_paper.json()["size"] == "F4"
+        assert saved_paper.json()["margin"] == "NARROW"
+        assert saved_paper.json()["page_width_mm"] == 215
+        assert saved_paper.json()["content_width_mm"] == 195
+
+        invalid_paper = client.put(
+            "/api/v1/erapor/paper-settings",
+            json={
+                "size": "CUSTOM",
+                "margin": "NORMAL",
+                "custom_width_mm": 205,
+                "custom_height_mm": 330,
+            },
+        )
+        assert invalid_paper.status_code == 422
 
         subjects = client.get(
             "/api/v1/erapor/subjects",
@@ -249,6 +284,7 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         )
         assert draft_pdf.status_code == 200
         assert draft_pdf.content.startswith(b"%PDF-")
+        assert b"/MediaBox [ 0 0 609" in draft_pdf.content
         assert_uses_cambria(draft_pdf.content)
 
         invalid = client.put(
@@ -414,6 +450,63 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
             client.get(
                 "/api/v1/erapor/profile",
                 params={},
+            ).status_code
+            == 403
+        )
+        assert client.get("/api/v1/erapor/paper-settings").status_code == 403
+        guru_context = client.get("/api/v1/erapor/context")
+        assert guru_context.status_code == 200
+        assert guru_context.json()["rombels"] == []
+        assert (
+            client.get(
+                "/api/v1/erapor/subjects",
+                params={
+                    "academic_year_id": str(year.id),
+                    "rombel_id": str(rombel.id),
+                    "semester": "GANJIL",
+                },
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                "/api/v1/erapor/grades",
+                params={
+                    "academic_year_id": str(year.id),
+                    "semester": "GANJIL",
+                    "rombel_id": str(rombel.id),
+                    "subject_id": str(subject.id),
+                },
+            ).status_code
+            == 403
+        )
+        assert (
+            client.put(
+                "/api/v1/erapor/grades",
+                json={
+                    "academic_year_id": str(year.id),
+                    "semester": "GANJIL",
+                    "rombel_id": str(rombel.id),
+                    "subject_id": str(subject.id),
+                    "entries": [
+                        {
+                            "student_id": str(students[0].id),
+                            "final_score": 80,
+                        }
+                    ],
+                },
+            ).status_code
+            == 403
+        )
+        assert (
+            client.put(
+                "/api/v1/erapor/paper-settings",
+                json={
+                    "size": "A4",
+                    "margin": "NORMAL",
+                    "custom_width_mm": 210,
+                    "custom_height_mm": 297,
+                },
             ).status_code
             == 403
         )
@@ -704,7 +797,7 @@ def _full_kkm_card(description: str | None) -> ReportCard:
     return card
 
 
-def test_kkm_pdf_one_page_a4_and_f4_fallback():
+def test_kkm_pdf_uses_explicit_paper_size_and_margins():
     branding = SchoolBranding(
         name="SMP Islam Bina Cendekia Aqwam",
         short_name="SMPI",
@@ -721,17 +814,33 @@ def test_kkm_pdf_one_page_a4_and_f4_fallback():
         logo_url=None,
         logo_path=None,
     )
-    a4_pdf = create_report_card_pdf([_full_kkm_card(None)], branding)
+    card = _full_kkm_card(None)
+    a4_pdf = create_report_card_pdf(
+        [card], branding, paper=build_report_paper("A4", 210, 297, "NORMAL")
+    )
     assert b"/Count 1" in a4_pdf
     assert b"/MediaBox [ 0 0 595" in a4_pdf
     assert_uses_cambria(a4_pdf)
 
     f4_pdf = create_report_card_pdf(
-        [_full_kkm_card("Deskripsi capaian yang panjang. " * 5)], branding
+        [card], branding, paper=build_report_paper("F4", 210, 297, "NARROW")
     )
     assert b"/Count 1" in f4_pdf
     assert b"/MediaBox [ 0 0 609" in f4_pdf
     assert_uses_cambria(f4_pdf)
+
+    custom_pdf = create_report_card_pdf(
+        [card],
+        branding,
+        paper=build_report_paper("CUSTOM", 200, 280, "NARROW"),
+    )
+    assert b"/Count 1" in custom_pdf
+    assert b"/MediaBox [ 0 0 566" in custom_pdf
+    assert_uses_cambria(custom_pdf)
+
+    # The helper default stays A4/Normal for callers that do not pass paper.
+    default_pdf = create_report_card_pdf([card], branding)
+    assert b"/MediaBox [ 0 0 595" in default_pdf
 
 
 def test_kkm_nilai_huruf_column_is_wide_enough_for_one_line():

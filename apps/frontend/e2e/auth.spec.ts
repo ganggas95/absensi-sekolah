@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { APP_VERSION } from "../src/lib/version";
+
 async function login(page: import("@playwright/test").Page, username = "e2e-admin", password = "e2e-admin-pass") {
   await page.goto("/login");
   await page.getByLabel("Username", { exact: true }).fill(username);
@@ -34,14 +36,18 @@ test("admin login reaches protected dashboard and can log out", async ({ page })
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test("guru sees attendance navigation and is redirected away from admin pages", async ({ page }) => {
+test("guru sees attendance and e-Rapor navigation and is redirected away from admin pages", async ({ page }) => {
   await login(page, "e2e-guru", "e2e-guru-pass");
   await expect(page).toHaveURL(/\/attendance$/);
   await expect(page.getByRole("heading", { name: "Absensi Harian" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Master Data" })).toHaveCount(0);
-  await page.goto("/cards");
+  await page.getByRole("button", { name: "E-Rapor" }).click();
+  await page.getByRole("link", { name: "Input Nilai" }).click();
+  await expect(page).toHaveURL(/\/erapor$/);
+  await expect(page.getByRole("heading", { name: "Input Nilai E-Rapor" }).first()).toBeVisible();
+  await page.goto("/erapor/rapor");
   await expect(page).toHaveURL(/\/attendance$/);
-  await page.goto("/erapor");
+  await page.goto("/cards");
   await expect(page).toHaveURL(/\/attendance$/);
   await page.goto("/management/school-profile");
   await expect(page).toHaveURL(/\/attendance$/);
@@ -60,4 +66,11 @@ test("invalid saved access token is cleared and redirects to login", async ({ pa
   await page.goto("/attendance");
   await expect(page).toHaveURL(/\/login$/);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+});
+
+test("menampilkan versi aplikasi dari sumber tunggal di login dan sidebar", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByTestId("app-version")).toHaveText(`v${APP_VERSION}`);
+  await login(page);
+  await expect(page.getByTestId("app-version")).toHaveText(`v${APP_VERSION}`);
 });

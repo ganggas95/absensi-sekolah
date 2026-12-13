@@ -1,6 +1,47 @@
+import type { AcademicYear } from "./management";
+
 export type Semester = "GANJIL" | "GENAP";
 export type ReportStatus = "DRAFT" | "FINAL";
 export type GradingMode = "K13" | "MERDEKA" | "KKM";
+export type PaperSize = "A4" | "F4" | "CUSTOM";
+export type PaperMargin = "NORMAL" | "NARROW" | "MODERATE";
+
+export type ReportPaperSettings = {
+  size: PaperSize;
+  margin: PaperMargin;
+  custom_width_mm: number;
+  custom_height_mm: number;
+  page_width_mm: number;
+  page_height_mm: number;
+  margins_mm: { top: number; right: number; bottom: number; left: number };
+  content_width_mm: number;
+};
+
+export type ReportPaperSettingsInput = {
+  size: PaperSize;
+  margin: PaperMargin;
+  custom_width_mm: number;
+  custom_height_mm: number;
+};
+
+export type ERaporRombelOption = {
+  id: string;
+  name: string;
+  class_level: string | null;
+  academic_year_id: string | null;
+  is_homeroom: boolean;
+};
+
+export type ERaporContext = {
+  role: "ADMIN" | "GURU";
+  teacher_id: string | null;
+  is_homeroom_teacher: boolean;
+  is_subject_teacher: boolean;
+  subject_names: string[];
+  grading_mode: GradingMode;
+  academic_years: AcademicYear[];
+  rombels: ERaporRombelOption[];
+};
 
 export type ReportCardSubject = {
   subject_id: string;
@@ -128,6 +169,7 @@ export type ERaporProfile = {
   batch_limit: number;
   current_headmaster_name: string | null;
   school_report_place: string | null;
+  paper: ReportPaperSettings;
 };
 
 export type ERaporOverview = {

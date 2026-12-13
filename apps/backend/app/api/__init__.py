@@ -12,10 +12,12 @@ from app.api.schedules import router as schedules_router
 from app.api.students import router as students_router
 from app.api.teacher_attendance import router as teacher_attendance_router
 from app.api.users_teachers import router as users_teachers_router
+from app.api.version import router as version_router
 
 router = APIRouter()
 
 for feature_router in (
+    version_router,
     auth_router,
     users_teachers_router,
     school_router,

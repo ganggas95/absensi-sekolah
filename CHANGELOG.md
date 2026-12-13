@@ -1,0 +1,87 @@
+# Changelog
+
+Semua perubahan penting pada **Absensi Siswa SMPI Bina Cendekia Aqwam**
+didokumentasikan di file ini.
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
+versi mengikuti [Semantic Versioning 2.0.0](https://semver.org/lang/id/).
+Versi database dilacak terpisah oleh revisi Alembic; setiap rilis mencatat
+Alembic head yang wajib dijalankan.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-14
+
+Rilis produksi pertama. Aplikasi mencakup absensi harian, absensi KBM/ujian,
+absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan, konfigurasi
+sekolah, dan E-Rapor untuk Admin serta Guru.
+
+Alembic head: `0018_report_paper_settings` (18 migrasi).
+
+### Added
+
+- Autentikasi JWT access token + refresh cookie, logout, profil pengguna, ganti
+  password, dan RBAC Admin/Guru pada seluruh halaman dan endpoint.
+- Master data tahun ajaran, pengguna, guru, mata pelajaran (kategori, urutan,
+  KKM default), ekstrakurikuler, rombel (tingkat kelas), dan siswa (NIS, NISN,
+  orang tua/wali, foto).
+- Konfigurasi sekolah: identitas, logo, NPSN, visi/misi, kontak, tempat rapor,
+  serta riwayat kepala sekolah dengan rentang tanggal.
+- Jadwal mapel mingguan dengan rombel gabungan dan jadwal istirahat, periode
+  ujian, dan jadwal ujian.
+- Absensi harian datang/pulang, sesi KBM buka/tutup, absensi ujian, dan absensi
+  guru dengan pembatasan jaringan sekolah serta toleransi keterlambatan.
+- Verifikasi wajah guru/siswa: enrollment dari kamera, unggah foto, dan massal;
+  verifikasi tunggal dan absensi wajah grup; panduan framing/kualitas wajah
+  realtime di perangkat. Template wajah disimpan sebagai embedding 128-d
+  (pgvector + OpenCV SFace/YuNet), bukan foto mentah.
+- Kartu pelajar dan kartu ujian CR80 dengan QR code, pratinjau, unduh satuan,
+  dan PDF batch.
+- Laporan absensi harian, kelas, dan ujian dalam PDF dan Excel.
+- E-Rapor Admin dengan mode KKM, K13, dan Kurikulum Merdeka; finalisasi dan
+  pembukaan kembali; catatan wali kelas; kehadiran; ekstrakurikuler; aspek
+  kepribadian; serta unduh PDF satuan/batch.
+- E-Rapor Guru dengan scope wali kelas, guru mapel, dan peran gabungan; nilai
+  hanya dapat diubah pada kelas/mapel yang menjadi hak guru dan ditolak setelah
+  rapor difinalisasi.
+- Pengaturan kertas rapor (A4, F4, atau ukuran kustom 200–330 × 200–500 mm) dan
+  margin (Normal, Narrow, Moderate) per sekolah.
+- Endpoint publik `GET /api/v1/version` dan kolom `version` pada `/health` untuk
+  memverifikasi versi aplikasi, build, dan revisi database.
+- Label versi aplikasi pada halaman login dan sidebar.
+- Versioning SemVer dengan sumber tunggal `VERSION`, skrip
+  `scripts/version.py`, `CHANGELOG.md`, dan workflow rilis berbasis tag.
+- `docker-compose.prod.yml`, konfigurasi nginx HTTPS produksi, generator
+  sertifikat intranet, healthcheck container, dan metadata OCI pada image.
+
+### Changed
+
+- PDF E-Rapor memakai pengaturan kertas sekolah; fallback otomatis A4 ke F4
+  pada rilis sebelumnya diganti konfigurasi eksplisit (migrasi
+  `0018_report_paper_settings`).
+- Docker image backend dan frontend menyertakan label OCI, versi build, commit,
+  dan tanggal build; healthcheck bawaan ditambahkan.
+- Workflow CI dipisahkan: push branch menjalankan tes, push tag menjalankan
+  verifikasi rilis, build image, E2E, dan publikasi GitHub Release.
+- Dokumentasi deployment, E2E, arsitektur, dan spesifikasi API diperbarui untuk
+  fitur E-Rapor dan versioning.
+
+### Security
+
+- Cookie refresh memakai `Secure` dan `HttpOnly`; CORS dibatasi ke origin
+  aplikasi.
+- Absensi guru hanya menerima request dari jaringan sekolah (CIDR/IP server).
+- Database, backend, dan frontend tidak mempublikasikan port ke host pada
+  Compose produksi; hanya nginx yang membuka 80/443.
+- Rahasia produksi dibaca dari `.env.production` (tidak di-commit); contoh
+  konfigurasi menyediakan nilai placeholder yang wajib diganti.
+
+### Database
+
+- Seluruh 18 migrasi Alembic tersedia, berurutan dari `0001_initial` sampai
+  `0018_report_paper_settings`.
+- Compose produksi menjalankan `alembic upgrade head` melalui service `migrate`
+  sebelum backend dinyalakan.
+
+[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.0.0

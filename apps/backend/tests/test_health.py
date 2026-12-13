@@ -4,12 +4,14 @@ os.environ["DATABASE_URL"] = "sqlite:///./test.db"
 
 from fastapi.testclient import TestClient
 from app.main import app
+from app.version import VERSION
 
 
 def test_health():
     assert TestClient(app).get("/health").json() == {
         "status": "ok",
         "app": "absensi-sekolah",
+        "version": VERSION,
     }
 
 

@@ -426,6 +426,20 @@ ALTER TABLE report_card_subjects
 -- Subjects outside the list start at 100 (after the canonical list).
 ALTER TABLE subjects ALTER COLUMN sort_order SET DEFAULT 999;
 
+-- Migration 0018: report paper settings
+-- Defaults keep A4 output with the Normal 15 mm margin. `report_paper_width_mm`
+-- and `report_paper_height_mm` only take effect when report_paper_size = 'CUSTOM'.
+-- The API additionally requires the printable width to be at least 180 mm.
+ALTER TABLE school_profiles
+    ADD COLUMN report_paper_size VARCHAR(10) NOT NULL DEFAULT 'A4'
+        CHECK (report_paper_size IN ('A4', 'F4', 'CUSTOM')),
+    ADD COLUMN report_paper_width_mm NUMERIC(6,2) NOT NULL DEFAULT 210
+        CHECK (report_paper_width_mm BETWEEN 200 AND 330),
+    ADD COLUMN report_paper_height_mm NUMERIC(6,2) NOT NULL DEFAULT 297
+        CHECK (report_paper_height_mm BETWEEN 200 AND 500),
+    ADD COLUMN report_margin VARCHAR(10) NOT NULL DEFAULT 'NORMAL'
+        CHECK (report_margin IN ('NORMAL', 'NARROW', 'MODERATE'));
+
 CREATE TABLE report_card_extracurriculars (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     report_card_id UUID NOT NULL REFERENCES report_cards(id) ON DELETE CASCADE,

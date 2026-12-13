@@ -9,11 +9,22 @@ from app.models import (
     EventAttendanceStatus,
     ExamPeriodType,
     GradingMode,
+    PaperMargin,
+    PaperSize,
     ReportStatus,
     Role,
     ScheduleEventType,
     Semester,
     Student,
+)
+from app.services.report_paper import (
+    MARGIN_PRESETS_MM,
+    MAX_CUSTOM_HEIGHT_MM,
+    MAX_CUSTOM_WIDTH_MM,
+    MIN_CONTENT_WIDTH_MM,
+    MIN_CUSTOM_HEIGHT_MM,
+    MIN_CUSTOM_WIDTH_MM,
+    PAPER_PAGE_SIZES_MM,
 )
 from app.services.subject_order import DEFAULT_SUBJECT_SORT_ORDER
 
@@ -1078,6 +1089,46 @@ class SubjectOption(BaseModel):
     has_grades: bool = False
 
 
+class ReportPaperSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    size: PaperSize = PaperSize.A4
+    margin: PaperMargin = PaperMargin.NORMAL
+    custom_width_mm: float = Field(
+        default=210, ge=MIN_CUSTOM_WIDTH_MM, le=MAX_CUSTOM_WIDTH_MM
+    )
+    custom_height_mm: float = Field(
+        default=297, ge=MIN_CUSTOM_HEIGHT_MM, le=MAX_CUSTOM_HEIGHT_MM
+    )
+
+    @model_validator(mode="after")
+    def validate_content_width(self) -> Self:
+        page_width = (
+            self.custom_width_mm
+            if self.size == PaperSize.CUSTOM
+            else PAPER_PAGE_SIZES_MM[self.size][0]
+        )
+        margin_mm = MARGIN_PRESETS_MM[self.margin]
+        if page_width - (2 * margin_mm) + 1e-6 < MIN_CONTENT_WIDTH_MM:
+            minimum_width = MIN_CONTENT_WIDTH_MM + (2 * margin_mm)
+            raise ValueError(
+                f"Lebar kertas minimal {minimum_width:g} mm untuk margin "
+                f"{self.margin.value.title()} agar tabel rapor muat"
+            )
+        return self
+
+
+class ReportPaperSettingsOut(BaseModel):
+    size: PaperSize
+    margin: PaperMargin
+    custom_width_mm: float
+    custom_height_mm: float
+    page_width_mm: float
+    page_height_mm: float
+    margins_mm: dict[str, float]
+    content_width_mm: float
+
+
 class ERaporProfile(BaseModel):
     school_name: str
     school_short_name: str | None = None
@@ -1090,6 +1141,7 @@ class ERaporProfile(BaseModel):
     batch_limit: int
     current_headmaster_name: str | None = None
     school_report_place: str | None = None
+    paper: ReportPaperSettingsOut
 
 
 class ERaporOverview(BaseModel):
@@ -1100,6 +1152,25 @@ class ERaporOverview(BaseModel):
     subjects_with_grades: int
     expected_subjects: int
     last_updated: datetime | None = None
+
+
+class ERaporRombelOption(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_level: str | None = None
+    academic_year_id: uuid.UUID | None = None
+    is_homeroom: bool = False
+
+
+class ERaporContextOut(BaseModel):
+    role: Role
+    teacher_id: uuid.UUID | None = None
+    is_homeroom_teacher: bool = False
+    is_subject_teacher: bool = False
+    subject_names: list[str] = Field(default_factory=list)
+    grading_mode: GradingMode
+    academic_years: list[AcademicYearOut] = Field(default_factory=list)
+    rombels: list[ERaporRombelOption] = Field(default_factory=list)
 
 
 class BatchPdfRequest(BaseModel):

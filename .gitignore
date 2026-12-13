@@ -15,6 +15,11 @@ apps/frontend/playwright/.cache/
 apps/backend/test.db
 apps/backend/uploads/
 cert/*.key
+cert/*.crt
+cert/*.pem
+cert/*.csr
+cert/*.srl
+cert/*.ext
 /backups/
 .DS_Store
 

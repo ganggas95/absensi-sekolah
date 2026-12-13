@@ -235,3 +235,55 @@
     color: var(--muted);
     font-style: normal;
 }
+
+.erapor-paper-summary {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.erapor-paper-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.erapor-teacher-scope {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-role-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: #eef1f5;
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.erapor-role-badge.homeroom {
+    background: #e8f7ef;
+    color: #166534;
+}
+
+.erapor-role-badge.subject {
+    background: #e7edff;
+    color: #2847b8;
+}
+
+.erapor-role-badge.combined {
+    background: #fff4e5;
+    color: #92400e;
+}
+
+.erapor-empty-scope {
+    display: grid;
+    gap: 8px;
+}

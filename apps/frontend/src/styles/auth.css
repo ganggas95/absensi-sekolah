@@ -203,6 +203,14 @@ input:-webkit-autofill:active {
     font-size: 10px;
 }
 
+.login-version {
+    margin: 20px 0 0;
+    text-align: center;
+    color: #98a2b3;
+    font-size: 11px;
+    letter-spacing: .03em;
+}
+
 .login-form-area {
     display: grid;
     place-items: center;

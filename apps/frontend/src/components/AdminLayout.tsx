@@ -3,6 +3,7 @@ import {useRouter} from "next/router";
 import Link from "next/link";
 import {api} from "../services/api";
 import {useSchoolProfile} from "../hooks/useSchoolProfile";
+import {APP_GIT_SHA, APP_VERSION} from "../lib/version";
 import type {User} from "../types";
 import {
     Bell,
@@ -78,6 +79,20 @@ const adminNav: NavEntry[] = [
     {label: "Laporan", href: "/reports", icon: FileText},
 ];
 
+const teacherNav: NavEntry[] = [
+    {
+        label: "Rekam Absensi", icon: CheckSquare, children: [
+            {label: "Absensi Harian", href: "/attendance", icon: CheckSquare},
+            {label: "Absensi Ujian", href: "/exam-attendance", icon: CheckSquare},
+        ]
+    },
+    {
+        label: "E-Rapor", icon: FileText, children: [
+            {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+        ]
+    },
+];
+
 export default function AdminLayout({children, title, description, adminOnly = false}: AdminLayoutProps) {
     const router = useRouter();
     const school = useSchoolProfile();
@@ -131,13 +146,7 @@ export default function AdminLayout({children, title, description, adminOnly = f
         <div className="loading-spinner"/>
         <span>Memuat dashboard...</span></main>;
 
-    const nav = user.role === "ADMIN" ? adminNav : adminNav.flatMap((item) => {
-        if ("children" in item) {
-            const children = item.children.filter((child) => ["/attendance", "/exam-attendance"].includes(child.href));
-            return children.length ? [{...item, children}] : [];
-        }
-        return [];
-    });
+    const nav = user.role === "ADMIN" ? adminNav : teacherNav;
     return <div className="app-shell min-h-screen">
         {open && <button className="sidebar-backdrop" aria-label="Tutup menu" onClick={() => setOpen(false)}/>}
         <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
@@ -192,6 +201,10 @@ export default function AdminLayout({children, title, description, adminOnly = f
                     <strong>{user.full_name}</strong><span>{user.role === "ADMIN" ? "Administrator" : "Guru"}</span>
                 </div>
                 <button className="icon-button" aria-label="Keluar" onClick={logout}><LogOut size={18}/></button>
+            </div>
+            <div className="sidebar-version" data-testid="app-version"
+                 title={APP_GIT_SHA ? `Build ${APP_GIT_SHA}` : undefined}>
+                v{APP_VERSION}
             </div>
         </aside>
         <div className="main-shell min-w-0">
