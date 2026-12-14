@@ -10,6 +10,34 @@ Alembic head yang wajib dijalankan.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### Changed
+
+- Predikat E-Rapor kini dihitung dari KKM mapel, bukan ambang tetap:
+  **A ≥ KKM + 10, B ≥ KKM, C ≥ KKM − 10, D < KKM − 10**. Berlaku untuk mode
+  KKM, K13, dan Kurikulum Merdeka.
+- Jika KKM belum diisi, server memakai fallback lama **A ≥ 90, B ≥ 80,
+  C ≥ 70, D < 70**.
+- Predikat dihitung ulang saat finalisasi agar snapshot rapor `FINAL` konsisten.
+- Kolom **Predikat** ditambahkan pada tabel E-Rapor KKM di UI Input Nilai,
+  halaman Rapor, dan PDF. Kolom **Nilai Huruf** tetap berisi nilai dalam kata.
+- `/api/v1/erapor/profile` menambahkan `predicate_rule` (offset KKM + fallback);
+  field `predicates` lama dipertahankan untuk kompatibilitas klien.
+
+### Database
+
+- Migrasi `0019_predicate_from_kkm` menghitung ulang predikat rapor `DRAFT`
+  berdasarkan KKM (fallback 90/80/70 bila KKM kosong). Rapor `FINAL` tidak
+  diubah karena merupakan snapshot historis.
+- Alembic head: `0019_predicate_from_kkm` (19 migrasi).
+
+### Tests
+
+- Tes backend untuk batas predikat, KKM desimal, fallback, penyimpanan API,
+  `/profile`, dan lebar kolom PDF.
+- E2E memverifikasi kolom Predikat pada halaman Input Nilai dan Rapor.
+
 ## [1.0.0] - 2026-12-14
 
 Rilis produksi pertama. Aplikasi mencakup absensi harian, absensi KBM/ujian,
@@ -83,5 +111,6 @@ Alembic head: `0018_report_paper_settings` (18 migrasi).
 - Compose produksi menjalankan `alembic upgrade head` melalui service `migrate`
   sebelum backend dinyalakan.
 
-[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.0.0

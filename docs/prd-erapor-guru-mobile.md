@@ -25,7 +25,7 @@
 | Aplikasi mobile Guru | **Belum** — ruang lingkup PRD ini |
 | Migrasi database baru | **Tidak ada** |
 
-> Backend harus sudah menjalankan seluruh migrasi repo (termasuk `0018_report_paper_settings` dari fitur pengaturan kertas). Fitur input nilai guru sendiri tidak menambah migrasi baru.
+> Backend harus sudah menjalankan seluruh migrasi repo sampai `0019_predicate_from_kkm`. Predikat dihitung dari KKM mapel (A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10; fallback 90/80/70 bila KKM kosong).
 
 ---
 
@@ -445,7 +445,7 @@ Tidak perlu menambahkan fitur e-Rapor ke layar absensi. Navigasi tetap sederhana
 | BR-06 | Jika mapel sudah dijadwalkan (termasuk oleh guru lain), guru tanpa pair jadwal tidak mendapat akses. |
 | BR-07 | Peran gabungan = union scope; tidak ada mode terpisah. |
 | BR-08 | Finalisasi, reopen, catatan wali, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin/web. |
-| BR-09 | Nilai 0–100, maksimal 2 desimal; nilai akhir/predikat dihitung server. |
+| BR-09 | Nilai 0–100, maksimal 2 desimal; nilai akhir/predikat dihitung server. Predikat: A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10; fallback 90/80/70 bila KKM kosong. |
 | BR-10 | Mode KKM mengirim satu `kkm` per mapel/kelas; mobile tidak mengirim KKM per siswa. |
 | BR-11 | Entries yang tidak dikirim tidak berubah; entries dengan nilai/deskripsi null menghapus baris mapel bila semuanya kosong. |
 | BR-12 | `entries` minimal 1 dan maksimal 500; student harus aktif dan berada di rombel terpilih. |

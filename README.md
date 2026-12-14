@@ -87,7 +87,7 @@ Migrasi terkait: `0012_school_profile`.
 
 E-Rapor admin-only tersedia melalui menu **E-Rapor**. Admin memilih tahun ajaran, semester (Ganjil/Genap), rombel, dan mata pelajaran, lalu mengisi nilai. Tersedia tiga mode:
 
-- **KKM** — sesuai rapor sekolah saat ini: KKM, nilai angka, nilai dalam kata, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, aspek kepribadian, absensi. Ukuran kertas (A4, F4, atau kustom 200–330 × 200–500 mm) dan margin diatur eksplisit di **Pengaturan Kertas**; tidak ada lagi fallback otomatis A4 → F4, sehingga rapor panjang dapat terpecah ke halaman berikutnya bila konten melebihi kertas yang dipilih. Kolom Nilai Huruf tetap satu baris dan kolom Deskripsi Capaian dapat dibungkus.
+- **KKM** — sesuai rapor sekolah saat ini: KKM, nilai angka, nilai dalam kata, predikat, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, aspek kepribadian, absensi. Ukuran kertas (A4, F4, atau kustom 200–330 × 200–500 mm) dan margin diatur eksplisit di **Pengaturan Kertas**; tidak ada lagi fallback otomatis A4 → F4, sehingga rapor panjang dapat terpecah ke halaman berikutnya bila konten melebihi kertas yang dipilih. Kolom Nilai Huruf dan Predikat tetap satu baris dan kolom Deskripsi Capaian dapat dibungkus.
 - **K13** — nilai pengetahuan/keterampilan.
 - **Kurikulum Merdeka** — nilai akhir dan deskripsi.
 
@@ -100,7 +100,9 @@ Konfigurasi environment:
 - `REPORT_GRADING_MODE=KKM` (default Docker Compose; dapat diubah ke `K13`/`MERDEKA`)
 - `REPORT_BATCH_LIMIT=500`
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`.
+Predikat dihitung dari KKM mapel: **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**; bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
+
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`.
 
 ## Menjalankan lokal
 
@@ -168,4 +170,4 @@ Frontend end-to-end testing with Playwright uses its own disposable database and
 
 ## Status MVP
 
-Rilis stabil **1.0.0** mencakup auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Ekstrakurikuler/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan PDF/Excel, upload foto, konfigurasi sekolah, serta E-Rapor Admin dan Guru (KKM/K13/Merdeka, pengaturan kertas, PDF satuan/batch), beserta 18 migrasi Alembic dan UI mobile-first.
+Rilis stabil **1.1.0** mencakup auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Ekstrakurikuler/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan PDF/Excel, upload foto, konfigurasi sekolah, serta E-Rapor Admin dan Guru (KKM/K13/Merdeka, pengaturan kertas, PDF satuan/batch), beserta 18 migrasi Alembic dan UI mobile-first.

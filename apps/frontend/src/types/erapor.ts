@@ -166,6 +166,13 @@ export type ERaporProfile = {
   school_npsn: string | null;
   grading_mode: GradingMode;
   predicates: { min: number; label: string }[];
+  predicate_rule?: {
+    type: string;
+    a_offset: number;
+    b_offset: number;
+    c_offset: number;
+    fallback: { min: number; label: string }[];
+  };
   batch_limit: number;
   current_headmaster_name: string | null;
   school_report_place: string | null;

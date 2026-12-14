@@ -37,11 +37,16 @@ from app.schemas import (
     ReportCardSummary,
     ReportCardUpdate,
     ReportPaperSettingsOut,
+    PredicateRule,
+    PredicateThreshold,
     ReportPaperSettingsUpdate,
     SubjectOption,
 )
 from app.services.report_cards import (
     PREDICATES,
+    KKM_PREDICATE_A_OFFSET,
+    KKM_PREDICATE_B_OFFSET,
+    KKM_PREDICATE_C_OFFSET,
     class_rank_map,
     compute_final_score,
     create_report_card_pdf,
@@ -143,11 +148,13 @@ def _upsert_subject_row(
             card.updated_at = now
             return -1
         return 0
+    resolved_kkm = kkm if kkm is not None else subject.default_kkm
     final, predicate = compute_final_score(
         card.grading_mode,
         entry.knowledge_score,
         entry.skills_score,
         entry.final_score,
+        resolved_kkm,
     )
     if row is None:
         row = ReportCardSubject(
@@ -159,7 +166,7 @@ def _upsert_subject_row(
     row.subject_name = subject.name
     row.category = subject.category or "WAJIB"
     row.sort_order = effective_subject_sort_order(subject.sort_order)
-    row.kkm = kkm if kkm is not None else subject.default_kkm
+    row.kkm = resolved_kkm
     row.knowledge_score = entry.knowledge_score
     row.skills_score = entry.skills_score
     row.final_score = final
@@ -188,6 +195,17 @@ def erapor_profile(
         grading_mode=settings_grading_mode(),
         predicates=[{"min": minimum, "label": label} for minimum, label in PREDICATES]
         + [{"min": 0, "label": "D"}],
+        predicate_rule=PredicateRule(
+            type="KKM_OFFSET",
+            a_offset=KKM_PREDICATE_A_OFFSET,
+            b_offset=KKM_PREDICATE_B_OFFSET,
+            c_offset=KKM_PREDICATE_C_OFFSET,
+            fallback=[
+                PredicateThreshold(min=minimum, label=label)
+                for minimum, label in PREDICATES
+            ]
+            + [PredicateThreshold(min=0, label="D")],
+        ),
         batch_limit=get_settings().report_batch_limit,
         current_headmaster_name=headmaster.name if headmaster else None,
         school_report_place=branding.report_place,
@@ -681,6 +699,7 @@ def save_report_card(
                 row.knowledge_score,
                 row.skills_score,
                 row.final_score,
+                row.kkm,
             )
     card.homeroom_notes = payload.homeroom_notes
     card.sick_days = payload.sick_days

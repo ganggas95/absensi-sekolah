@@ -81,11 +81,15 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   await page.getByRole("button", { name: "Simpan Nilai" }).click();
   await expect(page.getByText("Nilai disimpan")).toBeVisible();
   await expect(studentRow.getByLabel("Nilai E2E Siswa")).toHaveValue("85");
+  await expect(studentRow.locator('[data-label="Predikat"]')).toHaveText("A");
+  await expect(otherRow.locator('[data-label="Predikat"]')).toHaveText("B");
 
   await studentRow.getByRole("link", { name: "Rapor" }).click();
   await expect(page).toHaveURL(/\/erapor\/rapor/);
   await expect(page.getByRole("heading", { name: "E2E Siswa" }).first()).toBeVisible();
   await expect(page.getByText("E2E Matematika").first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Predikat" })).toBeVisible();
+  await expect(page.locator('[data-label="Predikat"]').first()).toHaveText("A");
   await expect(page.getByText(ekskulName).first()).toBeVisible();
   await expect(page.locator(".erapor-headmaster-note")).toContainText("Kepala E2E");
   await expect(page.getByLabel("Tanggal rapor")).toHaveCount(0);

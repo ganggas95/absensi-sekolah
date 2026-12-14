@@ -1129,6 +1129,19 @@ class ReportPaperSettingsOut(BaseModel):
     content_width_mm: float
 
 
+class PredicateThreshold(BaseModel):
+    min: float
+    label: str
+
+
+class PredicateRule(BaseModel):
+    type: str = "KKM_OFFSET"
+    a_offset: float
+    b_offset: float
+    c_offset: float
+    fallback: list[PredicateThreshold] = Field(default_factory=list)
+
+
 class ERaporProfile(BaseModel):
     school_name: str
     school_short_name: str | None = None
@@ -1138,6 +1151,7 @@ class ERaporProfile(BaseModel):
     school_npsn: str | None = None
     grading_mode: GradingMode
     predicates: list[dict[str, object]] = Field(default_factory=list)
+    predicate_rule: PredicateRule
     batch_limit: int
     current_headmaster_name: str | None = None
     school_report_place: str | None = None

@@ -169,6 +169,12 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         assert profile.status_code == 200
         assert profile.json()["school_name"] == "SMPI E-Rapor"
         assert profile.json()["current_headmaster_name"] == "Kepala E-Rapor"
+        rule = profile.json()["predicate_rule"]
+        assert rule["type"] == "KKM_OFFSET"
+        assert rule["a_offset"] == 10
+        assert rule["b_offset"] == 0
+        assert rule["c_offset"] == -10
+        assert rule["fallback"][-1] == {"min": 0, "label": "D"}
         paper = profile.json()["paper"]
         assert paper["size"] == "A4"
         assert paper["margin"] == "NORMAL"
@@ -267,6 +273,45 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         rows = {row["student_id"]: row for row in matrix.json()["students"]}
         assert rows[str(students[0].id)]["final_score"] == 82.5
         assert rows[str(students[0].id)]["predicate"] == "B"
+
+        # With an explicit KKM the predicate is relative to that KKM:
+        # KKM 70 => A >= 80, B >= 70, C >= 60, D < 60.
+        with_kkm = client.put(
+            "/api/v1/erapor/grades",
+            json={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+                "kkm": 70,
+                "entries": [
+                    {
+                        "student_id": str(students[0].id),
+                        "knowledge_score": 85,
+                        "skills_score": 80,
+                    },
+                    {
+                        "student_id": str(students[1].id),
+                        "knowledge_score": 75,
+                        "skills_score": 70,
+                    },
+                ],
+            },
+        )
+        assert with_kkm.status_code == 200
+        matrix = client.get(
+            "/api/v1/erapor/grades",
+            params={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+            },
+        )
+        rows = {row["student_id"]: row for row in matrix.json()["students"]}
+        assert rows[str(students[0].id)]["predicate"] == "A"
+        assert rows[str(students[1].id)]["predicate"] == "B"
+        assert matrix.json()["kkm"] == 70
 
         card = (
             session.query(ReportCard)
@@ -681,6 +726,14 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
 
         student.parent_name = "Orang Tua Baru"
         profile.report_place = "Tempat Baru"
+        # Simulate a stale DRAFT predicate: finalization must recompute it from
+        # the KKM before locking the snapshot.
+        stored_card = (
+            session.query(ReportCard)
+            .filter(ReportCard.student_id == student.id)
+            .one()
+        )
+        stored_card.subjects[0].predicate = "D"
         session.commit()
 
         finalized = client.post(
@@ -699,6 +752,7 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         assert final_data["parent_name"] == "Orang Tua Baru"
         assert final_data["report_place"] == "Tempat Baru"
         assert final_data["report_date"] == local_today().isoformat()
+        assert final_data["subjects"][0]["predicate"] == "A"
 
         pdf = client.get(
             f"/api/v1/erapor/cards/{student.id}/pdf",
@@ -841,6 +895,12 @@ def test_kkm_pdf_uses_explicit_paper_size_and_margins():
     # The helper default stays A4/Normal for callers that do not pass paper.
     default_pdf = create_report_card_pdf([card], branding)
     assert b"/MediaBox [ 0 0 595" in default_pdf
+
+
+def test_kkm_predikat_column_fits_header():
+    register_report_card_fonts()
+    available = KKM_GRADE_WIDTHS[5] - 5 * mm
+    assert stringWidth("PREDIKAT", CAMBRIA_FONT, KKM_BODY_FONT_SIZE) <= available
 
 
 def test_kkm_nilai_huruf_column_is_wide_enough_for_one_line():

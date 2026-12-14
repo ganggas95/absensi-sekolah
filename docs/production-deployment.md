@@ -37,12 +37,12 @@ Perangkat guru (HTTPS + kamera)
 
 ## 3. Ambil bundel deployment
 
-Unduh `absensi-smpi-1.0.0-deploy.tar.gz` dari GitHub Release, lalu:
+Unduh `absensi-smpi-1.1.0-deploy.tar.gz` dari GitHub Release, lalu:
 
 ```bash
 sudo mkdir -p /opt/absensi-smpi
 sudo chown "$USER":"$USER" /opt/absensi-smpi
-tar -xzf absensi-smpi-1.0.0-deploy.tar.gz -C /opt/absensi-smpi
+tar -xzf absensi-smpi-1.1.0-deploy.tar.gz -C /opt/absensi-smpi
 cd /opt/absensi-smpi
 ```
 
@@ -83,7 +83,7 @@ Isi minimal nilai berikut:
 
 | Variabel | Catatan |
 | --- | --- |
-| `APP_VERSION` | Versi rilis, mis. `1.0.0` (bukan `latest`) |
+| `APP_VERSION` | Versi rilis, mis. `1.1.0` (bukan `latest`) |
 | `INTRANET_HOST` | Hostname pada DNS dan sertifikat |
 | `SCHOOL_HOST_IP` | IP LAN server, bukan IP container |
 | `POSTGRES_PASSWORD` | Password acak |
@@ -147,8 +147,8 @@ curl --cacert cert/myCA.pem https://intranet.bca.local/api/v1/version
 Periksa:
 
 - `version` sama dengan `APP_VERSION`.
-- `database.latest` dan `database.revision` sama (`0018_report_paper_settings`
-  untuk 1.0.0) dan `up_to_date` bernilai `true`.
+- `database.latest` dan `database.revision` sama (`0019_predicate_from_kkm`
+  untuk 1.1.0) dan `up_to_date` bernilai `true`.
 - Login admin di `https://intranet.bca.local` berhasil.
 - Buka halaman absensi wajah dari HP guru: kamera meminta izin dan tidak ada
   peringatan sertifikat.

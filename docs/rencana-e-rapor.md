@@ -124,7 +124,7 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 4. **Nilai 0–100, maksimal 2 desimal.** `final_score` dihitung server:
    - K13: rata-rata pengetahuan dan keterampilan (atau salah satu yang terisi).
    - Merdeka: `final_score` yang dikirim; fallback rata-rata komponen bila ada.
-5. **Predikat dihitung server:** A ≥ 90, B ≥ 80, C ≥ 70, D < 70. Ambang diletakkan sebagai konstanta dan ditampilkan di endpoint profil; dapat disesuaikan sebelum implementasi.
+5. **Predikat dihitung server dari KKM mapel:** A ≥ KKM + 10, B ≥ KKM, C ≥ KKM − 10, D < KKM − 10. Jika KKM belum diisi, server memakai fallback A ≥ 90, B ≥ 80, C ≥ 70, D < 70. Aturan dan fallback ditampilkan di endpoint profil.
 6. **Mapel yang diharapkan** diturunkan dari `schedule_events` bertipe KBM pada tahun ajaran dan rombel tersebut, termasuk rombel gabungan. Admin tetap dapat menambah mapel aktif lain secara manual. Finalisasi tidak memaksa semua mapel jadwal terisi (jadwal bisa belum lengkap), tetapi UI menampilkan peringatan.
 7. **Kehadiran manual** pada MVP karena tidak ada rentang tanggal semester. Bantuan “hitung dari absensi” ditunda sampai ada `report_periods` dengan `start_date`/`end_date`.
 8. **Sekolah satu kurikulum utama**, tetapi mode penilaian disimpan per rapor agar histori aman. Default dari `REPORT_GRADING_MODE`.
@@ -247,13 +247,28 @@ Catatan implementasi:
 ### 5.3 Aturan turunan nilai
 
 ```text
+KKM efektif = kkm dari payload, lalu default_kkm mapel, lalu kosong.
+
 K13:
   final_score = rata-rata(knowledge_score, skills_score) yang terisi
-  predikat    = A jika final >= 90; B jika >= 80; C jika >= 70; D jika < 70
+  predikat    = berbasis KKM efektif
 
 MERDEKA:
   final_score = final_score dari payload; jika kosong, fallback rata-rata komponen
-  predikat    = aturan yang sama
+  predikat    = berbasis KKM efektif
+
+KKM:
+  final_score = final_score dari payload; jika kosong, fallback rata-rata komponen
+  predikat    = berbasis KKM efektif
+
+Predikat berbasis KKM:
+  A jika final >= KKM + 10
+  B jika final >= KKM
+  C jika final >= KKM - 10
+  D jika final < KKM - 10
+
+Fallback jika KKM kosong:
+  A jika final >= 90; B jika >= 80; C jika >= 70; D jika < 70
 ```
 
 - Nilai kosong diperbolehkan pada `DRAFT`, tetapi finalisasi menolak baris mapel tanpa `final_score`.
@@ -464,6 +479,7 @@ Perilaku server:
 - Tabel nilai:
   - K13: No, Mata Pelajaran, Pengetahuan, Keterampilan, Nilai Akhir, Predikat, Deskripsi.
   - Merdeka: No, Mata Pelajaran, Nilai Akhir, Predikat, Deskripsi.
+  - KKM: No, Mata Pelajaran, KKM, Nilai Angka, Nilai Huruf, Predikat, Deskripsi.
   - Header dirender sebagai `Paragraph` agar dapat wrap; lebar K13 8/38/22/22/18/14/58 mm dan padding horizontal 4 pt. Header diulang saat tabel terpotong halaman.
 - Bagian kehadiran: Sakit, Izin, Alpa.
 - Catatan wali kelas.

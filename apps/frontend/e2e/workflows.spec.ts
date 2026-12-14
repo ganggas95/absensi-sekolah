@@ -666,7 +666,11 @@ test("records daily and exam attendance through the staff pages", async ({ page 
   await page.getByRole("row").filter({ hasText: "E2E Siswa" })
     .getByRole("button", { name: "Hadir", exact: true }).click();
   expect((await dailyRecordResponse).status()).toBe(200);
-  await expect(page.locator(".inline-message")).toContainText("E2E Siswa berhasil tercatat hadir.");
+  // The status depends on the wall clock relative to the seeded 08:00 schedule:
+  // before the late threshold it is HADIR, afterwards TERLAMBAT. Both are valid.
+  await expect(page.locator(".inline-message")).toContainText(
+    /E2E Siswa (berhasil tercatat hadir|tercatat sebagai terlambat)\./,
+  );
   await expect(page.getByRole("cell", { name: "Siswa: E2E Siswa", exact: true })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "E2E Siswa" })
     .getByRole("cell", { name: /^Waktu absensi:/ })).toContainText(/\d{2}\.\d{2}/);

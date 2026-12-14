@@ -58,6 +58,11 @@ from app.services.school_profile import (
 from app.services.subject_order import effective_subject_sort_order
 
 PREDICATES: tuple[tuple[float, str], ...] = ((90, "A"), (80, "B"), (70, "C"))
+# Predikat rapor dihitung relatif terhadap KKM mapel:
+# A >= KKM + 10, B >= KKM, C >= KKM - 10, selain itu D.
+KKM_PREDICATE_A_OFFSET = 10.0
+KKM_PREDICATE_B_OFFSET = 0.0
+KKM_PREDICATE_C_OFFSET = -10.0
 
 # The assets contain four byte-identical Cambria regular files. The reports are
 # rendered on the Linux server, so use the Linux copy. There is no bold face:
@@ -139,11 +144,29 @@ def settings_grading_mode() -> GradingMode:
     return GradingMode.K13
 
 
-def predicate_for(score: float | None) -> str | None:
+def predicate_for(score: float | None, kkm: float | None = None) -> str | None:
+    """Return the report-card predicate for a score.
+
+    With a KKM, the letter grade is relative to the subject's minimum mastery
+    criterion (A >= KKM + 10, B >= KKM, C >= KKM - 10). Without a KKM, keep the
+    legacy fixed thresholds so K13/Merdeka cards without a default KKM still
+    produce a grade.
+    """
+
     if score is None:
         return None
+    score_value = float(score)
+    if kkm is not None:
+        kkm_value = float(kkm)
+        if score_value >= kkm_value + KKM_PREDICATE_A_OFFSET:
+            return "A"
+        if score_value >= kkm_value + KKM_PREDICATE_B_OFFSET:
+            return "B"
+        if score_value >= kkm_value + KKM_PREDICATE_C_OFFSET:
+            return "C"
+        return "D"
     for minimum, label in PREDICATES:
-        if score >= minimum:
+        if score_value >= minimum:
             return label
     return "D"
 
@@ -157,6 +180,7 @@ def compute_final_score(
     knowledge: float | None,
     skills: float | None,
     final: float | None,
+    kkm: float | None = None,
 ) -> tuple[float | None, str | None]:
     knowledge = _number(knowledge)
     skills = _number(skills)
@@ -176,7 +200,7 @@ def compute_final_score(
         computed = round(sum(components) / len(components), 2)
     else:
         computed = None
-    return computed, predicate_for(computed)
+    return computed, predicate_for(computed, kkm)
 
 
 def get_expected_subjects(db: Session, academic_year_id, rombel_id) -> list[Subject]:
@@ -322,11 +346,13 @@ def update_card_subjects(
             and description is None
         ):
             continue
+        resolved_kkm = item.kkm if item.kkm is not None else subject.default_kkm
         final, predicate = compute_final_score(
             card.grading_mode,
             item.knowledge_score,
             item.skills_score,
             item.final_score,
+            resolved_kkm,
         )
         row = existing.pop(item.subject_id, None)
         if row is None:
@@ -338,7 +364,7 @@ def update_card_subjects(
         row.subject_name = subject.name
         row.category = subject.category or "WAJIB"
         row.sort_order = effective_subject_sort_order(subject.sort_order)
-        row.kkm = item.kkm if item.kkm is not None else subject.default_kkm
+        row.kkm = resolved_kkm
         row.knowledge_score = item.knowledge_score
         row.skills_score = item.skills_score
         row.final_score = final
@@ -406,6 +432,13 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
         subject = db.get(Subject, row.subject_id)
         if subject is not None:
             row.sort_order = effective_subject_sort_order(subject.sort_order)
+        row.final_score, row.predicate = compute_final_score(
+            card.grading_mode,
+            row.knowledge_score,
+            row.skills_score,
+            row.final_score,
+            row.kkm,
+        )
     card.status = ReportStatus.FINAL
     card.updated_by = actor.id
     card.updated_at = datetime.now(timezone.utc)
@@ -952,7 +985,8 @@ KKM_GRADE_WIDTHS = (
     10 * mm,
     12 * mm,
     33 * mm,
-    62 * mm,
+    17 * mm,
+    45 * mm,
 )
 
 
@@ -1182,6 +1216,7 @@ def _kkm_subject_row(
         kkm,
         final,
         words,
+        subject.predicate or "-",
         Paragraph(escape(description), styles["kkm_desc"]),
     ]
 
@@ -1199,6 +1234,7 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
         Paragraph("KKM", styles["kkm_th"]),
         Paragraph("NILAI", styles["kkm_th"]),
         "",
+        Paragraph("PREDIKAT", styles["kkm_th"]),
         Paragraph("DESKRIPSI CAPAIAN", styles["kkm_th"]),
     ]
     header_two = [
@@ -1208,6 +1244,7 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
         Paragraph("ANGKA", styles["kkm_th"]),
         Paragraph("HURUF", styles["kkm_th"]),
         "",
+        "",
     ]
     rows: list[list[object]] = [header_one, header_two]
     spans = [
@@ -1216,6 +1253,7 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
         ("SPAN", (2, 0), (2, 1)),
         ("SPAN", (3, 0), (4, 0)),
         ("SPAN", (5, 0), (5, 1)),
+        ("SPAN", (6, 0), (6, 1)),
     ]
     group_rows: list[int] = []
     core = [
@@ -1251,9 +1289,10 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
                 "",
                 "",
                 "",
+                "",
             ]
         )
-        spans.append(("SPAN", (1, group_row_index), (5, group_row_index)))
+        spans.append(("SPAN", (1, group_row_index), (6, group_row_index)))
         group_rows.append(group_row_index)
         number += 1
         for index, subject in enumerate(items):
@@ -1267,6 +1306,7 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
                 "-",
                 "-",
                 "-",
+                "-",
             ]
         )
     table = Table(rows, colWidths=KKM_GRADE_WIDTHS, repeatRows=2)
@@ -1276,7 +1316,7 @@ def _kkm_grades_table(card: ReportCard, styles: dict[str, ParagraphStyle]) -> Ta
         ("VALIGN", (0, 0), (-1, 1), "MIDDLE"),
         ("VALIGN", (0, 2), (-1, -1), "TOP"),
         ("ALIGN", (0, 2), (0, -1), "CENTER"),
-        ("ALIGN", (2, 2), (4, -1), "CENTER"),
+        ("ALIGN", (2, 2), (5, -1), "CENTER"),
         ("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT),
         ("FONTSIZE", (0, 0), (-1, -1), KKM_BODY_FONT_SIZE),
         ("LEFTPADDING", (0, 0), (-1, -1), 2.5),

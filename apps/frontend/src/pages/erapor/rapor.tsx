@@ -142,14 +142,6 @@ function displayFinal(row: CardSubjectRow, mode: string) {
   return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
 }
 
-function displayPredicate(score: number | null) {
-  if (score === null) return null;
-  if (score >= 90) return "A";
-  if (score >= 80) return "B";
-  if (score >= 70) return "C";
-  return "D";
-}
-
 export default function ERaporCardsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -980,7 +972,7 @@ export default function ERaporCardsPage() {
                           <th>Nilai Akhir</th>
                         </>
                       )}
-                      {mode !== "KKM" && <th>Predikat</th>}
+                      <th>Predikat</th>
                       <th>Deskripsi</th>
                       <th>Aksi</th>
                     </tr>
@@ -988,7 +980,6 @@ export default function ERaporCardsPage() {
                   <tbody>
                     {form.subjects.map((row, index) => {
                       const final = displayFinal(row, mode);
-                      const predicate = displayPredicate(final);
                       return (
                         <tr key={row.subject_id}>
                           <td data-label="Mata Pelajaran">{row.name}</td>
@@ -1066,9 +1057,7 @@ export default function ERaporCardsPage() {
                               <td data-label="Nilai Akhir">{final ?? "-"}</td>
                             </>
                           )}
-                          {mode !== "KKM" && (
-                            <td data-label="Predikat">{predicate || "-"}</td>
-                          )}
+                          <td data-label="Predikat">{row.predicate || "-"}</td>
                           <td data-label="Deskripsi">
                             <input
                               aria-label={`Deskripsi ${row.name}`}

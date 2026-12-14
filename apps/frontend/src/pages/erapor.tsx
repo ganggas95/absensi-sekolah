@@ -463,7 +463,7 @@ export default function ERaporInputPage() {
                         <th>Nilai Akhir</th>
                       </>
                     )}
-                    {mode !== "KKM" && <th>Predikat</th>}
+                    <th>Predikat</th>
                     <th>Deskripsi</th>
                     <th>Status</th>
                     {isAdmin && <th>Aksi</th>}
@@ -537,9 +537,7 @@ export default function ERaporInputPage() {
                           <td data-label="Nilai Akhir">{row.finalScore ?? "-"}</td>
                         </>
                       )}
-                      {mode !== "KKM" && (
-                        <td data-label="Predikat">{row.predicate || "-"}</td>
-                      )}
+                      <td data-label="Predikat">{row.predicate || "-"}</td>
                       <td data-label="Deskripsi">
                         <input
                           aria-label={`Deskripsi ${row.full_name}`}
