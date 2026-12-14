@@ -129,7 +129,8 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 7. **Kehadiran manual** pada MVP karena tidak ada rentang tanggal semester. Bantuan “hitung dari absensi” ditunda sampai ada `report_periods` dengan `start_date`/`end_date`.
 8. **Sekolah satu kurikulum utama**, tetapi mode penilaian disimpan per rapor agar histori aman. Default dari `REPORT_GRADING_MODE`.
 9. **PDF adalah dokumen resmi.** Data sekolah (nama, alamat, kota, NPSN, logo) diambil dari fitur **Konfigurasi Sekolah**; fallback ke aset/default bila belum diisi. Kepala sekolah diambil dari riwayat berdasarkan `report_date` dan disimpan sebagai snapshot di rapor. Lihat `docs/rencana-konfigurasi-sekolah.md`.
-10. **Admin penuh, guru ter-scope.** Admin memakai `require_admin` untuk seluruh endpoint. Guru memakai `GET /erapor/context` dan scope dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan `schedule_events` KBM. Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin-only.
+10. **Pengaturan E-Rapor per tahun ajaran.** Ukuran kertas, margin, dan mode rapor disimpan di `erapor_settings` (satu baris per tahun ajaran) dan diatur lewat sub-menu **Pengaturan E-Rapor**. Menerapkan pengaturan mengubah seluruh rapor `DRAFT` pada tahun itu; rapor `FINAL` tidak diubah mode/nilainya. Mode dan kertas juga dipakai untuk rapor baru pada tahun tersebut.
+11. **Admin penuh, guru ter-scope.** Admin memakai `require_admin` untuk seluruh endpoint. Guru memakai `GET /erapor/context` dan scope dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan `schedule_events` KBM. Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin-only.
 11. **Batch PDF maksimum 500 rapor** untuk membatasi memori dan waktu proses.
 12. **Tidak ada penghapusan data permanen** kecuali rapor `DRAFT`; siswa/mapel dinonaktifkan, bukan dihapus, sehingga FK `RESTRICT` aman untuk histori.
 
@@ -471,7 +472,7 @@ Perilaku server:
 
 ## 8. Cetak PDF
 
-- Ukuran kertas dan margin mengikuti pengaturan tersimpan di **Pengaturan Kertas Rapor** pada halaman Rapor Siswa: A4 (210 × 297 mm), F4 (215 × 330 mm), atau Custom Size, dengan margin Normal (15 mm), Moderate (12,5 mm), atau Narrow (10 mm). Default A4 + Normal; tidak ada lagi fallback otomatis A4 → F4. Jika isi rapor panjang, admin memilih F4 agar tetap satu halaman.
+- Ukuran kertas, margin, dan mode rapor mengikuti **Pengaturan E-Rapor per tahun ajaran** di sub-menu E-Rapor: A4 (210 × 297 mm), F4 (215 × 330 mm), atau Custom Size, dengan margin Normal (15 mm), Moderate (12,5 mm), atau Narrow (10 mm). Default A4 + Normal; tidak ada lagi fallback otomatis A4 → F4. Jika isi rapor panjang, admin memilih F4 agar tetap satu halaman. Mengubah pengaturan tahun ajaran menimpa mode semua rapor DRAFT pada tahun itu; rapor FINAL tidak diubah.
 - Batas Custom Size: lebar 200–330 mm, tinggi 200–500 mm, dan area cetak minimal 180 mm agar tabel rapor tidak melewati kertas.
 - Satu rapor per halaman; batch memakai page break. Rapor yang lebih panjang dari satu halaman akan berlanjut ke halaman berikutnya sesuai pengaturan kertas.
 - Header: logo sekolah dari Konfigurasi Sekolah (fallback `apps/backend/app/assets/logo.png`), nama sekolah, alamat/NPSN, judul “LAPORAN HASIL BELAJAR”.

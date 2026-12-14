@@ -75,8 +75,13 @@ export default function ERaporInputPage() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const context = useQuery<ERaporContext>({
-    queryKey: ["erapor", "context"],
-    queryFn: async () => (await api.get("/erapor/context")).data,
+    queryKey: ["erapor", "context", academicYearId],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/context", {
+          params: academicYearId ? { academic_year_id: academicYearId } : {},
+        })
+      ).data,
   });
   const years = context.data?.academic_years || [];
   const rombels = context.data?.rombels || [];

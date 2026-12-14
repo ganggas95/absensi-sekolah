@@ -585,6 +585,67 @@ class SchoolProfile(Base):
     )
 
 
+class ERaporSettings(Base):
+    """Per-academic-year E-Rapor paper, margin, and grading-mode settings."""
+
+    __tablename__ = "erapor_settings"
+    __table_args__ = (
+        UniqueConstraint(
+            "academic_year_id", name="uq_erapor_settings_academic_year"
+        ),
+        CheckConstraint(
+            "report_paper_size IN ('A4', 'F4', 'CUSTOM')",
+            name="ck_erapor_settings_paper_size",
+        ),
+        CheckConstraint(
+            "report_margin IN ('NORMAL', 'NARROW', 'MODERATE')",
+            name="ck_erapor_settings_paper_margin",
+        ),
+        CheckConstraint(
+            "report_paper_width_mm BETWEEN 200 AND 330",
+            name="ck_erapor_settings_paper_width",
+        ),
+        CheckConstraint(
+            "report_paper_height_mm BETWEEN 200 AND 500",
+            name="ck_erapor_settings_paper_height",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_years.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    report_paper_size: Mapped[str] = mapped_column(
+        String(10), default=PaperSize.A4.value, server_default=PaperSize.A4.value
+    )
+    report_paper_width_mm: Mapped[float] = mapped_column(
+        Numeric(6, 2), default=210, server_default="210"
+    )
+    report_paper_height_mm: Mapped[float] = mapped_column(
+        Numeric(6, 2), default=297, server_default="297"
+    )
+    report_margin: Mapped[str] = mapped_column(
+        String(10),
+        default=PaperMargin.NORMAL.value,
+        server_default=PaperMargin.NORMAL.value,
+    )
+    grading_mode: Mapped[GradingMode] = mapped_column(
+        Enum(GradingMode, name="grading_mode"),
+        default=GradingMode.KKM,
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    academic_year: Mapped[AcademicYear] = relationship()
+
+
 class SchoolHeadmaster(Base):
     """Headmaster history. An open end_date marks the current headmaster."""
 

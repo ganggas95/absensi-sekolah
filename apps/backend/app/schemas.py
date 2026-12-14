@@ -1129,6 +1129,24 @@ class ReportPaperSettingsOut(BaseModel):
     content_width_mm: float
 
 
+class ERaporSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    grading_mode: GradingMode
+    paper: ReportPaperSettingsUpdate
+
+
+class ERaporSettingsOut(BaseModel):
+    academic_year_id: uuid.UUID
+    academic_year_name: str
+    grading_mode: GradingMode
+    paper: ReportPaperSettingsOut
+    draft_card_count: int
+    is_configured: bool
+    updated_at: datetime | None = None
+    updated_by_name: str | None = None
+
+
 class PredicateThreshold(BaseModel):
     min: float
     label: str

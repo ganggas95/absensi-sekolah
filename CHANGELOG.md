@@ -10,6 +10,46 @@ Alembic head yang wajib dijalankan.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
+### Added
+
+- Halaman **Pengaturan E-Rapor** di sub-menu E-Rapor untuk mengatur ukuran
+  kertas, margin, dan mode rapor **per tahun ajaran**.
+- Tabel `erapor_settings` dengan satu konfigurasi per tahun ajaran; tahun lama
+  diisi otomatis dari pengaturan kertas sekolah dan mode rapor yang paling
+  banyak dipakai pada rapor tahun tersebut.
+- Endpoint Admin `GET/PUT /api/v1/erapor/settings?academic_year_id=...` yang
+  mengembalikan konfigurasi, jumlah rapor DRAFT, dan metadata perubahan.
+- Konfirmasi/warning sebelum menerapkan: jumlah rapor DRAFT pada tahun itu
+  akan diubah, sedangkan mode dan nilai rapor FINAL tidak diubah.
+- PDF rapor memakai pengaturan kertas dan margin tahun ajaran rapor.
+
+### Changed
+
+- `GET /erapor/profile` dan `GET /erapor/context` menerima
+  `academic_year_id`; tanpa parameter memakai tahun ajaran aktif.
+- `GET/PUT /erapor/paper-settings` tetap tersedia sebagai jalur kompatibilitas
+  untuk mengubah kertas/margin satu tahun tanpa mengubah mode.
+- Saat mode tahun ajaran berubah, semua rapor DRAFT pada tahun itu diubah ke
+  mode baru; nilai akhir dan predikatnya dihitung ulang dari komponen yang ada.
+- `alembic/env.py` memakai `transaction_per_migration=True` agar nilai enum
+  yang ditambahkan migrasi lama sudah ter-commit saat migrasi berikutnya
+  memakainya.
+
+### Database
+
+- Migrasi `0020_erapor_settings` membuat tabel konfigurasi per tahun ajaran
+  dan mengisi data awal untuk tahun ajaran yang sudah ada.
+- Alembic head: `0020_erapor_settings` (20 migrasi).
+
+### Tests
+
+- Tes service/API untuk isolasi per tahun, pembaruan hanya DRAFT, seeding
+  migrasi, dan validasi kertas.
+- E2E untuk halaman Pengaturan E-Rapor, warning/konfirmasi, dan perubahan mode
+  rapor DRAFT.
+
 ## [1.1.0] - 2026-12-14
 
 ### Changed
@@ -111,6 +151,7 @@ Alembic head: `0018_report_paper_settings` (18 migrasi).
 - Compose produksi menjalankan `alembic upgrade head` melalui service `migrate`
   sebelum backend dinyalakan.
 
-[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.0.0

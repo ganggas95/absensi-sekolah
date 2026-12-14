@@ -287,3 +287,127 @@
     display: grid;
     gap: 8px;
 }
+
+.erapor-settings-year {
+    display: grid;
+    gap: 6px;
+    min-width: min(260px, 100%);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.erapor-settings-year select {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.erapor-settings-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid #f5d7a8;
+    border-radius: 12px;
+    background: #fff8ea;
+    color: #8a5a00;
+}
+
+.erapor-settings-warning svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+}
+
+.erapor-settings-warning strong {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 13px;
+}
+
+.erapor-settings-warning p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.erapor-settings-form {
+    display: grid;
+    gap: 14px;
+}
+
+.erapor-settings-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #f8faff;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-settings-preview strong {
+    color: var(--ink);
+}
+
+.erapor-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.erapor-settings-actions p {
+    margin: 0;
+    font-size: 12px;
+}
+
+.erapor-settings-error {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: #fef2f2;
+    color: #b42318;
+    font-size: 12px;
+}
+
+.erapor-settings-confirm p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.erapor-settings-confirm ul {
+    margin: 0 0 12px;
+    padding-left: 20px;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.erapor-settings-confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+    .erapor-settings-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .erapor-settings-actions button {
+        width: 100%;
+    }
+}

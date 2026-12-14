@@ -179,6 +179,22 @@ export type ERaporProfile = {
   paper: ReportPaperSettings;
 };
 
+export type ERaporSettings = {
+  academic_year_id: string;
+  academic_year_name: string;
+  grading_mode: GradingMode;
+  paper: ReportPaperSettings;
+  draft_card_count: number;
+  is_configured: boolean;
+  updated_at: string | null;
+  updated_by_name: string | null;
+};
+
+export type ERaporSettingsInput = {
+  grading_mode: GradingMode;
+  paper: ReportPaperSettingsInput;
+};
+
 export type ERaporOverview = {
   students: number;
   cards: number;

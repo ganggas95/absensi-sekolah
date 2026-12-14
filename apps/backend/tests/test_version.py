@@ -28,7 +28,7 @@ def test_version_endpoint_reports_build_and_schema():
     assert payload["version"] == VERSION
     assert payload["api_version"] == "v1"
     assert set(payload["database"]) == {"revision", "latest", "up_to_date"}
-    assert payload["database"]["latest"] == "0019_predicate_from_kkm"
+    assert payload["database"]["latest"] == "0020_erapor_settings"
     assert payload["database"]["up_to_date"] in (True, False, None)
 
 

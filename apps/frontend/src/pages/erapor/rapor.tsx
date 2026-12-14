@@ -173,8 +173,13 @@ export default function ERaporCardsPage() {
     queryFn: async () => (await api.get("/management/academic-years")).data,
   });
   const profile = useQuery<ERaporProfile>({
-    queryKey: ["erapor", "profile"],
-    queryFn: async () => (await api.get("/erapor/profile")).data,
+    queryKey: ["erapor", "profile", academicYearId],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/profile", {
+          params: academicYearId ? { academic_year_id: academicYearId } : {},
+        })
+      ).data,
   });
   const rombels = useQuery<Rombel[]>({
     queryKey: ["erapor", "rombels", academicYearId],
@@ -347,10 +352,15 @@ export default function ERaporCardsPage() {
 
   const savePaper = useMutation({
     mutationFn: async (input: ReportPaperSettingsInput) =>
-      (await api.put("/erapor/paper-settings", input)).data as ReportPaperSettings,
+      (
+        await api.put("/erapor/paper-settings", input, {
+          params: academicYearId ? { academic_year_id: academicYearId } : {},
+        })
+      ).data as ReportPaperSettings,
     onSuccess: async (paper) => {
-      queryClient.setQueryData<ERaporProfile>(["erapor", "profile"], (current) =>
-        current ? { ...current, paper } : current,
+      queryClient.setQueryData<ERaporProfile>(
+        ["erapor", "profile", academicYearId],
+        (current) => (current ? { ...current, paper } : current),
       );
       await queryClient.invalidateQueries({ queryKey: ["erapor", "profile"] });
       setPaperOpen(false);

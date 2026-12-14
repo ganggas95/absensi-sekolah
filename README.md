@@ -93,6 +93,8 @@ E-Rapor admin-only tersedia melalui menu **E-Rapor**. Admin memilih tahun ajaran
 
 Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF (A4/F4/kustom) satuan atau batch. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
 
+**Pengaturan E-Rapor** (sub-menu E-Rapor) mengatur ukuran kertas, margin, dan mode rapor **per tahun ajaran**. Menyimpan pengaturan akan mengubah semua rapor DRAFT pada tahun tersebut; rapor FINAL tetap snapshot. Pengaturan kertas lama pada Konfigurasi Sekolah tetap dipakai sebagai fallback untuk tahun yang belum memiliki pengaturan.
+
 Tempat rapor diatur sekali di **Konfigurasi Sekolah → Tempat Rapor**. Nama orang tua/wali diambil dari master siswa. Tanggal rapor diisi otomatis dari tanggal finalisasi (Asia/Makassar), bukan input manual.
 
 Konfigurasi environment:
@@ -102,7 +104,7 @@ Konfigurasi environment:
 
 Predikat dihitung dari KKM mapel: **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**; bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`.
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`.
 
 ## Menjalankan lokal
 
@@ -170,4 +172,4 @@ Frontend end-to-end testing with Playwright uses its own disposable database and
 
 ## Status MVP
 
-Rilis stabil **1.1.0** mencakup auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Ekstrakurikuler/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan PDF/Excel, upload foto, konfigurasi sekolah, serta E-Rapor Admin dan Guru (KKM/K13/Merdeka, pengaturan kertas, PDF satuan/batch), beserta 18 migrasi Alembic dan UI mobile-first.
+Rilis stabil **1.2.0** mencakup auth JWT + refresh cookie, RBAC Admin/Guru, CRUD master data Tahun Ajaran/User/Guru/Mata Pelajaran/Ekstrakurikuler/Rombel/Siswa, assignment Guru Mapel, Jadwal Mapel mingguan, Jadwal Ujian, pencatatan absensi harian, absensi KBM/ujian, absensi guru, verifikasi wajah, kartu pelajar/ujian, laporan PDF/Excel, upload foto, konfigurasi sekolah, serta E-Rapor Admin dan Guru (KKM/K13/Merdeka, pengaturan kertas, PDF satuan/batch), beserta 18 migrasi Alembic dan UI mobile-first.

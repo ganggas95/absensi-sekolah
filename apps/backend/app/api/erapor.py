@@ -30,6 +30,8 @@ from app.schemas import (
     ERaporOverview,
     ERaporProfile,
     ERaporRombelOption,
+    ERaporSettingsOut,
+    ERaporSettingsUpdate,
     GradeMatrixOut,
     GradeMatrixStudent,
     PaginatedResponse,
@@ -58,11 +60,18 @@ from app.services.report_cards import (
     homeroom_details,
     resolve_headmaster_name,
     serialize_card_summary,
-    settings_grading_mode,
     update_card_extracurriculars,
     update_card_subjects,
 )
-from app.services.report_paper import ReportPaper, paper_for_profile
+from app.services.report_paper import ReportPaper
+from app.services.erapor_settings import (
+    apply_paper_settings,
+    apply_settings,
+    count_draft_cards,
+    grading_mode_for_year,
+    paper_for_year,
+    resolve_settings,
+)
 from app.services.erapor_access import (
     context_years_and_rombels,
     require_rombel_access,
@@ -72,7 +81,6 @@ from app.services.erapor_access import (
 from app.services.attendance_records import local_today
 from app.services.school_profile import (
     current_headmaster,
-    ensure_school_profile,
     get_school_branding,
     get_school_profile,
     headmaster_for_date,
@@ -110,6 +118,21 @@ def _card_or_404(
 
 def _entry_row(card: ReportCard, subject_id: UUID) -> ReportCardSubject | None:
     return next((row for row in card.subjects if row.subject_id == subject_id), None)
+
+
+def _settings_out(db: Session, resolved) -> ERaporSettingsOut:
+    row = resolved.row
+    updated_by = db.get(User, row.updated_by) if row and row.updated_by else None
+    return ERaporSettingsOut(
+        academic_year_id=resolved.academic_year.id,
+        academic_year_name=resolved.academic_year.year_name,
+        grading_mode=resolved.grading_mode,
+        paper=_paper_out(resolved.paper),
+        draft_card_count=count_draft_cards(db, resolved.academic_year.id),
+        is_configured=resolved.is_configured,
+        updated_at=row.updated_at if row else None,
+        updated_by_name=updated_by.full_name if updated_by else None,
+    )
 
 
 def _paper_out(paper: ReportPaper) -> ReportPaperSettingsOut:
@@ -180,11 +203,13 @@ def _upsert_subject_row(
 
 @router.get("/profile", response_model=ERaporProfile)
 def erapor_profile(
+    academic_year_id: UUID | None = Query(None),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     branding = get_school_branding(db)
     headmaster = headmaster_for_date(db, local_today()) or current_headmaster(db)
+    resolved = resolve_settings(db, academic_year_id)
     return ERaporProfile(
         school_name=branding.name,
         school_short_name=branding.short_name,
@@ -192,7 +217,7 @@ def erapor_profile(
         school_address=branding.address,
         school_city=branding.city,
         school_npsn=branding.npsn,
-        grading_mode=settings_grading_mode(),
+        grading_mode=resolved.grading_mode,
         predicates=[{"min": minimum, "label": label} for minimum, label in PREDICATES]
         + [{"min": 0, "label": "D"}],
         predicate_rule=PredicateRule(
@@ -209,16 +234,18 @@ def erapor_profile(
         batch_limit=get_settings().report_batch_limit,
         current_headmaster_name=headmaster.name if headmaster else None,
         school_report_place=branding.report_place,
-        paper=_paper_out(paper_for_profile(get_school_profile(db))),
+        paper=_paper_out(resolved.paper),
     )
 
 
 @router.get("/context", response_model=ERaporContextOut)
 def erapor_context(
+    academic_year_id: UUID | None = Query(None),
     current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     scope = resolve_erapor_scope(db, current)
+    resolved = resolve_settings(db, academic_year_id)
     years, rombels = context_years_and_rombels(db, scope)
     homeroom_ids = set(scope.homeroom_rombel_ids)
     return ERaporContextOut(
@@ -227,7 +254,7 @@ def erapor_context(
         is_homeroom_teacher=scope.is_homeroom_teacher,
         is_subject_teacher=scope.is_subject_teacher,
         subject_names=list(scope.subject_names),
-        grading_mode=settings_grading_mode(),
+        grading_mode=resolved.grading_mode,
         academic_years=[
             AcademicYearOut.model_validate(year) for year in years
         ],
@@ -244,30 +271,72 @@ def erapor_context(
     )
 
 
-@router.get("/paper-settings", response_model=ReportPaperSettingsOut)
-def get_paper_settings(
+@router.get("/settings", response_model=ERaporSettingsOut)
+def get_erapor_settings(
+    academic_year_id: UUID | None = Query(None),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return _paper_out(paper_for_profile(get_school_profile(db)))
+    return _settings_out(db, resolve_settings(db, academic_year_id))
+
+
+@router.put("/settings", response_model=ERaporSettingsOut)
+def update_erapor_settings(
+    payload: ERaporSettingsUpdate,
+    academic_year_id: UUID | None = Query(None),
+    current: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    resolved = resolve_settings(db, academic_year_id)
+    try:
+        apply_settings(
+            db,
+            resolved.academic_year,
+            current,
+            grading_mode=payload.grading_mode,
+            paper_size=payload.paper.size.value,
+            paper_width_mm=payload.paper.custom_width_mm,
+            paper_height_mm=payload.paper.custom_height_mm,
+            paper_margin=payload.paper.margin.value,
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return _settings_out(db, resolve_settings(db, resolved.academic_year.id))
+
+
+@router.get("/paper-settings", response_model=ReportPaperSettingsOut)
+def get_paper_settings(
+    academic_year_id: UUID | None = Query(None),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return _paper_out(resolve_settings(db, academic_year_id).paper)
 
 
 @router.put("/paper-settings", response_model=ReportPaperSettingsOut)
 def update_paper_settings(
     payload: ReportPaperSettingsUpdate,
+    academic_year_id: UUID | None = Query(None),
     current: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    profile = ensure_school_profile(db, current)
-    profile.report_paper_size = payload.size.value
-    profile.report_paper_width_mm = payload.custom_width_mm
-    profile.report_paper_height_mm = payload.custom_height_mm
-    profile.report_margin = payload.margin.value
-    profile.updated_by = current.id
-    profile.updated_at = datetime.now(timezone.utc)
+    resolved = resolve_settings(db, academic_year_id)
+    paper = apply_paper_settings(
+        db,
+        resolved.academic_year,
+        current,
+        paper_size=payload.size.value,
+        paper_width_mm=payload.custom_width_mm,
+        paper_height_mm=payload.custom_height_mm,
+        paper_margin=payload.margin.value,
+    )
     db.commit()
-    db.refresh(profile)
-    return _paper_out(paper_for_profile(profile))
+    return _paper_out(paper)
 
 
 @router.get("/subjects", response_model=list[SubjectOption])
@@ -540,6 +609,9 @@ def save_grades(
                     academic_year=db.get(AcademicYear, payload.academic_year_id),
                     semester=payload.semester,
                     actor=current,
+                    grading_mode=grading_mode_for_year(
+                        db, payload.academic_year_id
+                    ),
                 )
                 cards[student.id] = card
                 created += int(was_created)
@@ -666,7 +738,8 @@ def save_report_card(
             academic_year=year,
             semester=semester,
             actor=current,
-            grading_mode=payload.grading_mode,
+            grading_mode=payload.grading_mode
+            or grading_mode_for_year(db, academic_year_id),
         )
     elif card.status == ReportStatus.FINAL:
         raise HTTPException(status_code=409, detail="Rapor sudah final")
@@ -791,7 +864,7 @@ def export_report_card(
         branding,
         {card.id: resolve_headmaster_name(db, card)},
         rank_info,
-        paper=paper_for_profile(get_school_profile(db)),
+        paper=paper_for_year(db, card.academic_year_id),
     )
     filename = f"rapor-{card.nisn or student_id}-{card.semester.value.lower()}.pdf"
     return _pdf_response(pdf, filename)
@@ -838,7 +911,7 @@ def export_report_cards(
         branding,
         headmaster_names,
         rank_info,
-        paper=paper_for_profile(get_school_profile(db)),
+        paper=paper_for_year(db, payload.academic_year_id),
     )
     return _pdf_response(pdf, "rapor-batch.pdf")
 

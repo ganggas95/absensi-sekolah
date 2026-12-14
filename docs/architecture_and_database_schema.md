@@ -46,7 +46,7 @@ Reporting & Export (Report Absensi): Summaries with filters (Date, Class, Studen
 
 School Configuration (Konfigurasi Sekolah): Admin-maintained school identity used by the app shell, login page, student/exam card PDFs, and E-Rapor. Covers name, short name, foundation name, accreditation status/number, address, city, NPSN, contact fields, logo, vision, mission, report place, and a date-ranged headmaster history. An open-ended headmaster record is the current headmaster; historical report cards snapshot the headmaster active on the report date.
 
-E-Rapor (Laporan Hasil Belajar): Admin enters one report card per student per academic year and semester (Ganjil/Genap). The **KKM** template mirrors the school's current report: KKM, numeric score, score in words, achievement description, subject groups (Pilihan/Mulok), total/average/class rank, extracurriculars, personality aspects, attendance, homeroom notes, parent/headmaster/homeroom-teacher names and NIPs, place/date, and a headmaster snapshot. Extracurricular activities are maintained per academic year in Master Data; active activities for the report year are loaded into the editor and blank scores are allowed. The report place comes from School Configuration, the parent name from the Student master, and the report date from the finalization date. The KKM PDF uses one compact table with a consistent Helvetica body size; the spelled-score column stays on one line, while achievement descriptions wrap. Paper size and margins are explicit (A4, F4, or custom); there is no automatic A4 → F4 fallback. The Predikat column is derived from each subject's KKM (A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D below, with fixed-threshold fallback when KKM is missing). K13 (knowledge/skills) and Kurikulum Merdeka modes remain available. Finalized cards are locked until reopened by an Admin. PDF exports are available per card and per class.
+E-Rapor (Laporan Hasil Belajar): Admin enters one report card per student per academic year and semester (Ganjil/Genap). The **KKM** template mirrors the school's current report: KKM, numeric score, score in words, achievement description, subject groups (Pilihan/Mulok), total/average/class rank, extracurriculars, personality aspects, attendance, homeroom notes, parent/headmaster/homeroom-teacher names and NIPs, place/date, and a headmaster snapshot. Extracurricular activities are maintained per academic year in Master Data; active activities for the report year are loaded into the editor and blank scores are allowed. The report place comes from School Configuration, the parent name from the Student master, and the report date from the finalization date. The KKM PDF uses one compact table with a consistent Helvetica body size; the spelled-score column stays on one line, while achievement descriptions wrap. Paper size, margin, and grading mode are configured per academic year in `erapor_settings`; there is no automatic A4 → F4 fallback. The Predikat column is derived from each subject's KKM (A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D below, with fixed-threshold fallback when KKM is missing). K13 (knowledge/skills) and Kurikulum Merdeka modes remain available. Finalized cards are locked until reopened by an Admin. PDF exports are available per card and per class.
 
 2. Monorepo Architecture Overview
 
@@ -340,7 +340,7 @@ CREATE TABLE report_cards (
     homeroom_teacher_name VARCHAR(100),
     headmaster_name VARCHAR(100),
     grading_mode VARCHAR(20) NOT NULL DEFAULT 'K13'
-        CHECK (grading_mode IN ('K13', 'MERDEKA')),
+        CHECK (grading_mode IN ('K13', 'MERDEKA', 'KKM')),
     report_date DATE,
     status VARCHAR(10) NOT NULL DEFAULT 'DRAFT'
         CHECK (status IN ('DRAFT', 'FINAL')),
@@ -439,6 +439,25 @@ ALTER TABLE school_profiles
         CHECK (report_paper_height_mm BETWEEN 200 AND 500),
     ADD COLUMN report_margin VARCHAR(10) NOT NULL DEFAULT 'NORMAL'
         CHECK (report_margin IN ('NORMAL', 'NARROW', 'MODERATE'));
+
+-- Migration 0020: per-academic-year E-Rapor configuration.
+CREATE TABLE erapor_settings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academic_year_id UUID NOT NULL UNIQUE
+        REFERENCES academic_years(id) ON DELETE CASCADE,
+    report_paper_size VARCHAR(10) NOT NULL DEFAULT 'A4'
+        CHECK (report_paper_size IN ('A4', 'F4', 'CUSTOM')),
+    report_paper_width_mm NUMERIC(6,2) NOT NULL DEFAULT 210
+        CHECK (report_paper_width_mm BETWEEN 200 AND 330),
+    report_paper_height_mm NUMERIC(6,2) NOT NULL DEFAULT 297
+        CHECK (report_paper_height_mm BETWEEN 200 AND 500),
+    report_margin VARCHAR(10) NOT NULL DEFAULT 'NORMAL'
+        CHECK (report_margin IN ('NORMAL', 'NARROW', 'MODERATE')),
+    grading_mode grading_mode NOT NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE report_card_extracurriculars (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
