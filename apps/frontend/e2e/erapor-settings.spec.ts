@@ -53,6 +53,24 @@ test("admin applies per-year E-Rapor settings and warns about DRAFT cards", asyn
   const subject = subjects.find((item: { code: string }) => item.code === "E2E-MTK");
   expect(subject).toBeTruthy();
 
+  const initialSettings = await page.request.put(
+    `${API_URL}/erapor/settings`,
+    {
+      headers,
+      params: { academic_year_id: year.id },
+      data: {
+        grading_mode: "K13",
+        paper: {
+          size: "A4",
+          margin: "NORMAL",
+          custom_width_mm: 210,
+          custom_height_mm: 297,
+        },
+      },
+    },
+  );
+  expect(initialSettings.status()).toBe(200);
+
   const cardResponse = await page.request.put(
     `${API_URL}/erapor/cards/${student.id}`,
     {
@@ -99,4 +117,16 @@ test("admin applies per-year E-Rapor settings and warns about DRAFT cards", asyn
   );
   expect(updatedCard.status()).toBe(200);
   expect((await updatedCard.json()).grading_mode).toBe("KKM");
+
+  // Mode is locked by the year setting: a per-card override is ignored.
+  const lockedCard = await page.request.put(
+    `${API_URL}/erapor/cards/${student.id}`,
+    {
+      headers,
+      params: { academic_year_id: year.id, semester: "GANJIL" },
+      data: { grading_mode: "K13" },
+    },
+  );
+  expect(lockedCard.status()).toBe(200);
+  expect((await lockedCard.json()).grading_mode).toBe("KKM");
 });

@@ -195,6 +195,31 @@ export type ERaporSettingsInput = {
   paper: ReportPaperSettingsInput;
 };
 
+export type ERaporSettingsPreview = {
+  draft_card_count: number;
+  final_card_count: number;
+  draft_cards_missing_kkm: number;
+  draft_cards_missing_final: number;
+  draft_cards_missing_components: number;
+  warnings: string[];
+};
+
+export type ERaporSettingsAudit = {
+  id: string;
+  actor_name: string | null;
+  action: string;
+  old_values: {
+    grading_mode?: string;
+    paper?: { size?: string; width_mm?: number; height_mm?: number; margin?: string };
+  } | null;
+  new_values: {
+    grading_mode?: string;
+    paper?: { size?: string; width_mm?: number; height_mm?: number; margin?: string };
+  } | null;
+  affected_draft_cards: number;
+  created_at: string;
+};
+
 export type ERaporOverview = {
   students: number;
   cards: number;

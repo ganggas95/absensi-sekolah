@@ -12,6 +12,7 @@ from app.main import app
 from app.models import (
     AcademicYear,
     ERaporSettings,
+    ERaporSettingsAudit,
     GradingMode,
     ReportCard,
     ReportCardSubject,
@@ -24,6 +25,7 @@ from app.models import (
 )
 from app.services.erapor_settings import (
     apply_settings,
+    clone_settings_for_year,
     count_draft_cards,
     grading_mode_for_year,
     paper_for_year,
@@ -121,7 +123,7 @@ def test_settings_apply_updates_only_draft_cards_per_year():
         resolved = resolve_settings(session, other_year.id)
         assert resolved.is_configured is False
 
-        row, affected = apply_settings(
+        row, affected, changed = apply_settings(
             session,
             year,
             admin,
@@ -134,6 +136,7 @@ def test_settings_apply_updates_only_draft_cards_per_year():
         session.commit()
 
         assert affected == 1
+        assert changed == 1
         assert row.grading_mode == GradingMode.KKM
         assert row.report_paper_size == "F4"
         assert row.report_margin == "NARROW"
@@ -154,6 +157,19 @@ def test_settings_apply_updates_only_draft_cards_per_year():
         assert other.grading_mode == GradingMode.K13
         assert other.paper.page_width_mm == 210
         assert session.query(ERaporSettings).count() == 1
+
+        clone_settings_for_year(session, year, other_year, admin)
+        session.commit()
+        cloned = resolve_settings(session, other_year.id)
+        assert cloned.grading_mode == GradingMode.KKM
+        assert cloned.paper.page_width_mm == 215
+        assert session.query(ERaporSettings).count() == 2
+
+        audit = session.query(ERaporSettingsAudit).one()
+        assert audit.action == "UPDATE"
+        assert audit.affected_draft_cards == 1
+        assert audit.old_values["grading_mode"] == "K13"
+        assert audit.new_values["grading_mode"] == "KKM"
     finally:
         session.close()
         engine.dispose()
@@ -179,6 +195,23 @@ def test_settings_endpoint_updates_and_counts_drafts():
         assert initial.json()["draft_card_count"] == 1
         assert initial.json()["grading_mode"] == "K13"
 
+        preview = client.post(
+            "/api/v1/erapor/settings/preview",
+            params={"academic_year_id": str(year.id)},
+            json={
+                "grading_mode": "KKM",
+                "paper": {
+                    "size": "F4",
+                    "margin": "NARROW",
+                    "custom_width_mm": 215,
+                    "custom_height_mm": 330,
+                },
+            },
+        )
+        assert preview.status_code == 200
+        assert preview.json()["draft_card_count"] == 1
+        assert preview.json()["draft_cards_missing_kkm"] == 0
+
         updated = client.put(
             "/api/v1/erapor/settings",
             params={"academic_year_id": str(year.id)},
@@ -203,6 +236,14 @@ def test_settings_endpoint_updates_and_counts_drafts():
         session.refresh(draft)
         assert draft.grading_mode == GradingMode.MERDEKA
         assert draft.subjects[0].final_score == 85
+
+        history = client.get(
+            "/api/v1/erapor/settings/history",
+            params={"academic_year_id": str(year.id)},
+        )
+        assert history.status_code == 200
+        assert len(history.json()) == 1
+        assert history.json()[0]["actor_name"] == "Admin Pengaturan"
     finally:
         app.dependency_overrides.clear()
         session.close()

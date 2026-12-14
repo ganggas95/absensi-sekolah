@@ -459,6 +459,28 @@ CREATE TABLE erapor_settings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE report_cards
+    ADD COLUMN paper_size VARCHAR(10)
+        CHECK (paper_size IS NULL OR paper_size IN ('A4','F4','CUSTOM')),
+    ADD COLUMN paper_width_mm NUMERIC(6,2)
+        CHECK (paper_width_mm IS NULL OR paper_width_mm BETWEEN 200 AND 330),
+    ADD COLUMN paper_height_mm NUMERIC(6,2)
+        CHECK (paper_height_mm IS NULL OR paper_height_mm BETWEEN 200 AND 500),
+    ADD COLUMN paper_margin VARCHAR(10)
+        CHECK (paper_margin IS NULL OR paper_margin IN ('NORMAL','NARROW','MODERATE'));
+
+CREATE TABLE erapor_settings_audit (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academic_year_id UUID NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
+    actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_name VARCHAR(100),
+    action VARCHAR(20) NOT NULL DEFAULT 'UPDATE',
+    old_values JSON,
+    new_values JSON,
+    affected_draft_cards INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE report_card_extracurriculars (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     report_card_id UUID NOT NULL REFERENCES report_cards(id) ON DELETE CASCADE,

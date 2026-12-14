@@ -10,6 +10,48 @@ Alembic head yang wajib dijalankan.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- Snapshot ukuran kertas, dimensi, dan margin pada setiap rapor saat
+  finalisasi. Cetak ulang rapor FINAL tidak lagi berubah ketika pengaturan
+  tahun ajaran diubah.
+- Audit log perubahan Pengaturan E-Rapor: aktor, waktu, nilai lama/baru, dan
+  jumlah rapor DRAFT yang terpengaruh. Riwayat terbaru tampil di halaman
+  Pengaturan E-Rapor.
+- Preview dampak sebelum menerapkan: jumlah DRAFT/FINAL, rapor DRAFT tanpa KKM,
+  tanpa nilai akhir, atau tanpa komponen Pengetahuan/Keterampilan, beserta
+  peringatan validasi.
+- Mode rapor dikunci per tahun ajaran. Override mode per kartu dihapus dari UI
+  dan diabaikan oleh API untuk rapor DRAFT.
+- Tahun ajaran baru otomatis mewarisi pengaturan kertas, margin, dan mode dari
+  tahun ajaran sebelumnya.
+- Cetak batch menolak campuran rapor dengan snapshot kertas berbeda agar semua
+  halaman dalam satu PDF konsisten.
+
+### Changed
+
+- Halaman Rapor menampilkan mode sebagai field terkunci, bukan selector.
+- `PUT /erapor/cards/{student_id}` tidak lagi mengubah mode kartu; mode
+  mengikuti pengaturan tahun ajaran.
+- `POST /erapor/settings/preview` dan `GET /erapor/settings/history`
+  ditambahkan untuk Admin.
+- `erapor_settings_audit` menyimpan riwayat perubahan pengaturan.
+- Detail PDF FINAL memakai snapshot kertas kartu, bukan pengaturan tahun
+  terbaru.
+
+### Database
+
+- Migrasi `0021_erapor_snapshots` menambahkan kolom snapshot kertas pada
+  `report_cards`, tabel audit, dan backfill snapshot untuk rapor FINAL lama.
+- Alembic head: `0021_erapor_snapshots` (21 migrasi).
+
+### Tests
+
+- Tes snapshot FINAL, audit log, preview, clone tahun ajaran, dan kunci mode.
+- E2E memverifikasi mode terkunci setelah pengaturan diterapkan.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
@@ -151,7 +193,8 @@ Alembic head: `0018_report_paper_settings` (18 migrasi).
 - Compose produksi menjalankan `alembic upgrade head` melalui service `migrate`
   sebelum backend dinyalakan.
 
-[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.0.0

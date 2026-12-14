@@ -277,7 +277,7 @@ def list_academic_years(
 @router.post("/academic-years", response_model=AcademicYearOut, status_code=201)
 def create_academic_year(
     payload: AcademicYearCreate,
-    _: User = Depends(require_admin),
+    current: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     if (
@@ -292,6 +292,22 @@ def create_academic_year(
         )
     year = AcademicYear(**payload.model_dump())
     db.add(year)
+    db.flush()
+
+    # New years inherit the previous year's E-Rapor paper/margin/mode so the
+    # school does not have to configure the same values again.
+    from app.services.erapor_settings import clone_settings_for_year, ensure_settings
+
+    previous = (
+        db.query(AcademicYear)
+        .filter(AcademicYear.id != year.id)
+        .order_by(AcademicYear.year_name.desc())
+        .first()
+    )
+    if previous is not None:
+        clone_settings_for_year(db, previous, year, current)
+    else:
+        ensure_settings(db, year, current)
     db.commit()
     db.refresh(year)
     return year

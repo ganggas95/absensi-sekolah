@@ -604,25 +604,6 @@ export default function ERaporCardsPage() {
     }));
   }
 
-  function updateMode(value: GradingMode) {
-    setForm((current) => ({
-      ...current,
-      grading_mode: value,
-      subjects: current.subjects.map((row) => {
-        const final = displayFinal(row, current.grading_mode);
-        const finalText = final === null ? "" : String(final);
-        if (value === "K13") {
-          return {
-            ...row,
-            knowledge: finalText || row.knowledge,
-            skills: finalText || row.skills,
-          };
-        }
-        return { ...row, finalInput: finalText || row.finalInput };
-      }),
-    }));
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
     save.mutate();
@@ -850,19 +831,17 @@ export default function ERaporCardsPage() {
             )}
             {!cardQuery.isPending && !cardQuery.isError && (cardQuery.data || cardNotFound) && (
               <div className="erapor-form-grid">
-                <label>
+                <div className="erapor-mode-locked">
                   <span>Mode rapor</span>
-                  <select
-                    aria-label="Mode rapor"
-                    value={form.grading_mode}
-                    disabled={cardQuery.data?.status === "FINAL"}
-                    onChange={(event) => updateMode(event.target.value as GradingMode)}
-                  >
-                    <option value="KKM">KKM</option>
-                    <option value="K13">K13 (Pengetahuan/Keterampilan)</option>
-                    <option value="MERDEKA">Kurikulum Merdeka</option>
-                  </select>
-                </label>
+                  <strong>
+                    {form.grading_mode === "KKM"
+                      ? "KKM"
+                      : form.grading_mode === "MERDEKA"
+                        ? "Kurikulum Merdeka"
+                        : "K13 (Pengetahuan/Keterampilan)"}
+                  </strong>
+                  <small>Dikunci oleh Pengaturan E-Rapor tahun ajaran.</small>
+                </div>
                 <label>
                   <span>Sakit</span>
                   <input

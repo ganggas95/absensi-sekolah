@@ -8,6 +8,8 @@ import { api } from "../../services/api";
 import type {
   AcademicYear,
   ERaporSettings,
+  ERaporSettingsAudit,
+  ERaporSettingsPreview,
   GradingMode,
   PaperMargin,
   PaperSize,
@@ -108,6 +110,7 @@ export default function ERaporSettingsPage() {
   const [academicYearId, setAcademicYearId] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [previewData, setPreviewData] = useState<ERaporSettingsPreview | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const years = useQuery<AcademicYear[]>({
@@ -135,6 +138,17 @@ export default function ERaporSettingsPage() {
   useEffect(() => {
     if (settings.data) setForm(formFromSettings(settings.data));
   }, [settings.data]);
+
+  const history = useQuery<ERaporSettingsAudit[]>({
+    queryKey: ["erapor", "settings", "history", academicYearId],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/settings/history", {
+          params: { academic_year_id: academicYearId, limit: 5 },
+        })
+      ).data,
+    enabled: Boolean(academicYearId),
+  });
 
   const geometry = useMemo(() => {
     const customWidth = Number(form.customWidth);
@@ -186,6 +200,35 @@ export default function ERaporSettingsPage() {
     !validationError &&
     (changed || !current!.is_configured || current!.draft_card_count > 0);
 
+  const preview = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post(
+          "/erapor/settings/preview",
+          {
+            grading_mode: form.gradingMode,
+            paper: {
+              size: form.size,
+              margin: form.margin,
+              custom_width_mm: Number(form.customWidth),
+              custom_height_mm: Number(form.customHeight),
+            },
+          },
+          { params: { academic_year_id: academicYearId } },
+        )
+      ).data as ERaporSettingsPreview,
+    onSuccess: (data) => {
+      setPreviewData(data);
+      setConfirmOpen(true);
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal memeriksa dampak pengaturan",
+        message: errorMessage(error, "Periksa kembali nilai pengaturan."),
+        variant: "error",
+      }),
+  });
+
   const save = useMutation({
     mutationFn: async () =>
       (
@@ -206,7 +249,11 @@ export default function ERaporSettingsPage() {
     onSuccess: async (data) => {
       queryClient.setQueryData(["erapor", "settings", academicYearId], data);
       await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["erapor", "settings", "history"],
+      });
       setConfirmOpen(false);
+      setPreviewData(null);
       setToast({
         title: "Pengaturan E-Rapor diterapkan",
         message:
@@ -228,8 +275,8 @@ export default function ERaporSettingsPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!canSave || save.isPending) return;
-    setConfirmOpen(true);
+    if (!canSave || save.isPending || preview.isPending) return;
+    preview.mutate();
   }
 
   const selectedYear = years.data?.find((year) => year.id === academicYearId);
@@ -255,6 +302,7 @@ export default function ERaporSettingsPage() {
                 onChange={(event) => {
                   setAcademicYearId(event.target.value);
                   setConfirmOpen(false);
+                  setPreviewData(null);
                 }}
                 disabled={!years.data?.length}
               >
@@ -420,6 +468,38 @@ export default function ERaporSettingsPage() {
                   </button>
                 </div>
               </form>
+
+              <section className="erapor-settings-history">
+                <h4>Riwayat perubahan</h4>
+                {history.isPending && <p className="muted">Memuat riwayat...</p>}
+                {history.isError && (
+                  <p className="erapor-settings-error" role="alert">
+                    Gagal memuat riwayat pengaturan.
+                  </p>
+                )}
+                {history.data && history.data.length === 0 && (
+                  <p className="muted">Belum ada perubahan yang tercatat.</p>
+                )}
+                {history.data && history.data.length > 0 && (
+                  <ul>
+                    {history.data.map((entry) => (
+                      <li key={entry.id}>
+                        <strong>{new Date(entry.created_at).toLocaleString("id-ID")}</strong>
+                        <span>
+                          {entry.actor_name || "Admin"} · {entry.action} ·{" "}
+                          {entry.affected_draft_cards} rapor DRAFT
+                        </span>
+                        <small>
+                          {entry.old_values?.grading_mode || "-"} →{" "}
+                          {entry.new_values?.grading_mode || "-"} · kertas{" "}
+                          {entry.old_values?.paper?.size || "-"} →{" "}
+                          {entry.new_values?.paper?.size || "-"}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </>
           )}
         </section>
@@ -433,17 +513,17 @@ export default function ERaporSettingsPage() {
         <div className="erapor-settings-confirm">
           <p>
             Pengaturan akan diterapkan pada <strong>{selectedYear?.year_name}</strong>.
-            {current && current.draft_card_count > 0 ? (
+            {previewData && previewData.draft_card_count > 0 ? (
               <>
                 {" "}
-                Sebanyak <strong>{current.draft_card_count} rapor DRAFT</strong> akan diubah
-                mengikuti mode, kertas, dan margin baru.
+                Sebanyak <strong>{previewData.draft_card_count} rapor DRAFT</strong>{" "}
+                akan diubah mengikuti mode, kertas, dan margin baru.
               </>
             ) : (
               " Belum ada rapor DRAFT yang akan diubah."
             )}{" "}
-            Rapor FINAL tidak diubah mode maupun nilainya; kertas/margin mengikuti
-            pengaturan saat PDF dicetak ulang.
+            Rapor FINAL tidak diubah mode maupun nilainya; rapor FINAL memakai
+            snapshot kertas/margin saat difinalisasi.
           </p>
           {current && (
             <ul>
@@ -455,6 +535,22 @@ export default function ERaporSettingsPage() {
                 Margin: {marginLabel(current.paper.margin)} → {marginLabel(form.margin)}
               </li>
             </ul>
+          )}
+          {previewData && previewData.warnings.length > 0 && (
+            <div className="erapor-settings-warning-text">
+              <strong>Periksa sebelum menerapkan:</strong>
+              <ul>
+                {previewData.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {previewData && previewData.final_card_count > 0 && (
+            <p className="muted">
+              {previewData.final_card_count} rapor FINAL tidak diubah dan tetap memakai
+              snapshot kertas/margin saat difinalisasi.
+            </p>
           )}
           <p className="muted">
             Tindakan ini langsung mengubah rapor DRAFT. Pastikan pengaturan sudah benar.

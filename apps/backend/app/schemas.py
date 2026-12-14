@@ -1147,6 +1147,27 @@ class ERaporSettingsOut(BaseModel):
     updated_by_name: str | None = None
 
 
+class ERaporSettingsPreviewOut(BaseModel):
+    draft_card_count: int
+    final_card_count: int
+    draft_cards_missing_kkm: int
+    draft_cards_missing_final: int
+    draft_cards_missing_components: int
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ERaporSettingsAuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    actor_name: str | None = None
+    action: str
+    old_values: dict | None = None
+    new_values: dict | None = None
+    affected_draft_cards: int
+    created_at: datetime
+
+
 class PredicateThreshold(BaseModel):
     min: float
     label: str

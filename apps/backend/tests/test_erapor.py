@@ -676,6 +676,21 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
     app.dependency_overrides[current_user] = lambda: admin
     client = TestClient(app)
     try:
+        settings = client.put(
+            "/api/v1/erapor/settings",
+            params={"academic_year_id": str(year.id)},
+            json={
+                "grading_mode": "KKM",
+                "paper": {
+                    "size": "A4",
+                    "margin": "NORMAL",
+                    "custom_width_mm": 210,
+                    "custom_height_mm": 297,
+                },
+            },
+        )
+        assert settings.status_code == 200
+
         created = client.put(
             f"/api/v1/erapor/cards/{student.id}",
             params={
@@ -753,6 +768,24 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         assert final_data["report_place"] == "Tempat Baru"
         assert final_data["report_date"] == local_today().isoformat()
         assert final_data["subjects"][0]["predicate"] == "A"
+
+        # FINAL keeps the paper snapshot even after the year settings change.
+        session.refresh(stored_card)
+        assert stored_card.paper_size == "A4"
+        changed_paper = client.put(
+            "/api/v1/erapor/settings",
+            params={"academic_year_id": str(year.id)},
+            json={
+                "grading_mode": "KKM",
+                "paper": {
+                    "size": "F4",
+                    "margin": "NARROW",
+                    "custom_width_mm": 215,
+                    "custom_height_mm": 330,
+                },
+            },
+        )
+        assert changed_paper.status_code == 200
 
         pdf = client.get(
             f"/api/v1/erapor/cards/{student.id}/pdf",

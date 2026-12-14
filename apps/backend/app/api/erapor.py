@@ -12,6 +12,7 @@ from app.db import get_db
 from app.deps import current_user, require_admin
 from app.models import (
     AcademicYear,
+    ERaporSettingsAudit,
     ReportCard,
     ReportCardSubject,
     ReportStatus,
@@ -30,7 +31,9 @@ from app.schemas import (
     ERaporOverview,
     ERaporProfile,
     ERaporRombelOption,
+    ERaporSettingsAuditOut,
     ERaporSettingsOut,
+    ERaporSettingsPreviewOut,
     ERaporSettingsUpdate,
     GradeMatrixOut,
     GradeMatrixStudent,
@@ -69,7 +72,9 @@ from app.services.erapor_settings import (
     apply_settings,
     count_draft_cards,
     grading_mode_for_year,
-    paper_for_year,
+    paper_for_card,
+    paper_signature,
+    preview_settings,
     resolve_settings,
 )
 from app.services.erapor_access import (
@@ -307,6 +312,37 @@ def update_erapor_settings(
         db.rollback()
         raise
     return _settings_out(db, resolve_settings(db, resolved.academic_year.id))
+
+
+@router.post("/settings/preview", response_model=ERaporSettingsPreviewOut)
+def preview_erapor_settings(
+    payload: ERaporSettingsUpdate,
+    academic_year_id: UUID | None = Query(None),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    resolved = resolve_settings(db, academic_year_id)
+    return ERaporSettingsPreviewOut(
+        **preview_settings(db, resolved.academic_year, payload.grading_mode)
+    )
+
+
+@router.get("/settings/history", response_model=list[ERaporSettingsAuditOut])
+def erapor_settings_history(
+    academic_year_id: UUID | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    resolved = resolve_settings(db, academic_year_id)
+    rows = (
+        db.query(ERaporSettingsAudit)
+        .filter(ERaporSettingsAudit.academic_year_id == resolved.academic_year.id)
+        .order_by(ERaporSettingsAudit.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [ERaporSettingsAuditOut.model_validate(row) for row in rows]
 
 
 @router.get("/paper-settings", response_model=ReportPaperSettingsOut)
@@ -719,6 +755,7 @@ def save_report_card(
     student = db.get(Student, student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Siswa tidak ditemukan")
+    year_mode = grading_mode_for_year(db, academic_year_id)
     card = get_card(db, student_id, academic_year_id, semester)
     created = False
     if card is None:
@@ -738,8 +775,7 @@ def save_report_card(
             academic_year=year,
             semester=semester,
             actor=current,
-            grading_mode=payload.grading_mode
-            or grading_mode_for_year(db, academic_year_id),
+            grading_mode=year_mode,
         )
     elif card.status == ReportStatus.FINAL:
         raise HTTPException(status_code=409, detail="Rapor sudah final")
@@ -762,10 +798,10 @@ def save_report_card(
     card.parent_name = student.parent_name
     if profile:
         card.report_place = profile.report_place
-    if payload.grading_mode and payload.grading_mode != card.grading_mode:
-        if card.status == ReportStatus.FINAL:
-            raise HTTPException(status_code=409, detail="Rapor sudah final")
-        card.grading_mode = payload.grading_mode
+    if card.status == ReportStatus.DRAFT and card.grading_mode != year_mode:
+        # Mode is locked by the per-year E-Rapor settings. Align legacy DRAFT
+        # cards silently instead of accepting a per-card override.
+        card.grading_mode = year_mode
         for row in card.subjects:
             row.final_score, row.predicate = compute_final_score(
                 card.grading_mode,
@@ -864,7 +900,7 @@ def export_report_card(
         branding,
         {card.id: resolve_headmaster_name(db, card)},
         rank_info,
-        paper=paper_for_year(db, card.academic_year_id),
+        paper=paper_for_card(db, card),
     )
     filename = f"rapor-{card.nisn or student_id}-{card.semester.value.lower()}.pdf"
     return _pdf_response(pdf, filename)
@@ -906,12 +942,21 @@ def export_report_cards(
     rank_info = class_rank_map(
         db, payload.academic_year_id, payload.semester, payload.rombel_id
     )
+    papers = [paper_for_card(db, card) for card in cards]
+    if len({paper_signature(paper) for paper in papers}) > 1:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Rapor dalam batch memakai pengaturan kertas yang berbeda. "
+                "Cetak rapor tersebut secara satuan."
+            ),
+        )
     pdf = create_report_card_pdf(
         cards,
         branding,
         headmaster_names,
         rank_info,
-        paper=paper_for_year(db, payload.academic_year_id),
+        paper=papers[0],
     )
     return _pdf_response(pdf, "rapor-batch.pdf")
 

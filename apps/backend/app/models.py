@@ -646,6 +646,36 @@ class ERaporSettings(Base):
     academic_year: Mapped[AcademicYear] = relationship()
 
 
+class ERaporSettingsAudit(Base):
+    """Immutable history of per-year E-Rapor setting changes."""
+
+    __tablename__ = "erapor_settings_audit"
+    __table_args__ = (
+        Index(
+            "ix_erapor_settings_audit_year_created",
+            "academic_year_id",
+            "created_at",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_years.id", ondelete="CASCADE"), index=True
+    )
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(20), default="UPDATE")
+    old_values: Mapped[dict | None] = mapped_column(JSON)
+    new_values: Mapped[dict | None] = mapped_column(JSON)
+    affected_draft_cards: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class SchoolHeadmaster(Base):
     """Headmaster history. An open end_date marks the current headmaster."""
 
@@ -693,6 +723,23 @@ class ReportCard(Base):
             "rombel_id",
         ),
         Index("ix_report_cards_status", "status"),
+        CheckConstraint(
+            "paper_size IS NULL OR paper_size IN ('A4', 'F4', 'CUSTOM')",
+            name="ck_report_cards_paper_size",
+        ),
+        CheckConstraint(
+            "paper_margin IS NULL OR paper_margin IN "
+            "('NORMAL', 'NARROW', 'MODERATE')",
+            name="ck_report_cards_paper_margin",
+        ),
+        CheckConstraint(
+            "paper_width_mm IS NULL OR paper_width_mm BETWEEN 200 AND 330",
+            name="ck_report_cards_paper_width",
+        ),
+        CheckConstraint(
+            "paper_height_mm IS NULL OR paper_height_mm BETWEEN 200 AND 500",
+            name="ck_report_cards_paper_height",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     academic_year_id: Mapped[uuid.UUID] = mapped_column(
@@ -719,6 +766,12 @@ class ReportCard(Base):
     grading_mode: Mapped[GradingMode] = mapped_column(
         Enum(GradingMode, name="grading_mode"), default=GradingMode.K13
     )
+    # Snapshot of the academic-year paper settings at finalization. DRAFT cards
+    # keep these NULL and use the current year settings; FINAL cards stay stable.
+    paper_size: Mapped[str | None] = mapped_column(String(10))
+    paper_width_mm: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    paper_height_mm: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    paper_margin: Mapped[str | None] = mapped_column(String(10))
     report_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[ReportStatus] = mapped_column(
         Enum(ReportStatus, name="report_status"), default=ReportStatus.DRAFT

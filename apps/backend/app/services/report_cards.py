@@ -439,6 +439,14 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
             row.final_score,
             row.kkm,
         )
+    # Snapshot the year paper so FINAL reprints do not change when settings do.
+    from app.services.erapor_settings import paper_for_year
+
+    paper = paper_for_year(db, card.academic_year_id)
+    card.paper_size = paper.size.value
+    card.paper_width_mm = paper.custom_width_mm
+    card.paper_height_mm = paper.custom_height_mm
+    card.paper_margin = paper.margin.value
     card.status = ReportStatus.FINAL
     card.updated_by = actor.id
     card.updated_at = datetime.now(timezone.utc)
