@@ -603,6 +603,32 @@
     resize: vertical;
 }
 
+.erapor-wali-review-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px;
+    border: 1px solid #dbe4ff;
+    border-radius: 10px;
+    background: #f7f9ff;
+}
+
+.erapor-wali-review-bar button {
+    flex: 1 1 180px;
+    min-height: 44px;
+}
+
+.erapor-wali-select-all {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+}
+
+.erapor-wali-select-all:hover:not(:disabled) {
+    background: #f3f6fc;
+}
+
 .erapor-wali-list {
     display: grid;
     gap: 12px;
@@ -626,8 +652,36 @@
     padding: 14px;
 }
 
+.erapor-wali-identity-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.erapor-wali-check,
+.erapor-wali-check-placeholder {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+}
+
+.erapor-wali-check {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+
+.erapor-wali-check input {
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    accent-color: var(--blue);
+}
+
 .erapor-wali-identity {
     display: grid;
+    flex: 1 1 auto;
     gap: 3px;
     min-width: 0;
 }
@@ -862,6 +916,40 @@
     font-size: 12px;
 }
 
+.report-review-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+}
+
+.report-review-nav button {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+}
+
+.report-review-nav button:hover:not(:disabled) {
+    background: #f3f6fc;
+}
+
+.report-review-nav button:first-child {
+    justify-self: start;
+}
+
+.report-review-nav button:last-child {
+    justify-self: end;
+}
+
+.report-review-position {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
 .report-review-stage {
     display: grid;
     place-items: center;
@@ -891,6 +979,10 @@
     margin: 0;
     color: #b42318;
     font-size: 13px;
+}
+
+.report-review-retry {
+    min-height: 44px;
 }
 
 .report-review-actions {
@@ -932,5 +1024,28 @@
 @media (max-width: 640px) {
     .report-review-stage {
         height: min(58vh, 560px);
+    }
+}
+
+@media (max-width: 480px) {
+    .report-review-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .report-review-position {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .report-review-nav button:first-child {
+        grid-column: 1;
+        grid-row: 2;
+        justify-self: stretch;
+    }
+
+    .report-review-nav button:last-child {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: stretch;
     }
 }

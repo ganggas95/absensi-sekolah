@@ -2,7 +2,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Eye, Save } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
-import ReportReviewModal from "../../components/erapor/ReportReviewModal";
+import ReportReviewModal, {
+  type ReportReviewTarget,
+} from "../../components/erapor/ReportReviewModal";
 import Toast from "../../components/Toast";
 import {
   PERSONALITY_OPTIONS,
@@ -70,6 +72,18 @@ function statusLabel(row: ERaporHomeroomStudent) {
   if (row.status === "FINAL") return "Final";
   if (row.status === "DRAFT") return "Draft";
   return "Belum ada rapor";
+}
+
+function canReview(row: ERaporHomeroomStudent) {
+  return Boolean(row.card_id && !row.rombel_conflict);
+}
+
+function reviewTarget(row: ERaporHomeroomStudent): ReportReviewTarget {
+  return {
+    studentId: row.student_id,
+    studentName: row.full_name,
+    nisn: row.nisn,
+  };
 }
 
 function legacyOption(value: string) {
@@ -302,7 +316,10 @@ export default function ERaporHomeroomPage() {
   const [semester, setSemester] = useState<Semester>("GANJIL");
   const [rombelId, setRombelId] = useState("");
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
-  const [reviewStudent, setReviewStudent] = useState<ERaporHomeroomStudent | null>(null);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [reviewQueue, setReviewQueue] = useState<ReportReviewTarget[] | null>(
+    null,
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const context = useQuery<ERaporHomeroomContext>({
@@ -338,7 +355,8 @@ export default function ERaporHomeroomPage() {
 
   useEffect(() => {
     setExpandedStudentId(null);
-    setReviewStudent(null);
+    setSelectedStudentIds([]);
+    setReviewQueue(null);
   }, [academicYearId, semester, rombelId]);
 
   const students = useQuery<ERaporHomeroomStudent[]>({
@@ -362,6 +380,29 @@ export default function ERaporHomeroomPage() {
       ).data,
     enabled: Boolean(academicYearId && semester && rombelId),
   });
+
+  const reviewableStudents = useMemo(
+    () => (students.data ?? []).filter(canReview),
+    [students.data],
+  );
+  const selectedReviews = useMemo(() => {
+    const selected = new Set(selectedStudentIds);
+    return reviewableStudents.filter((row) => selected.has(row.student_id));
+  }, [reviewableStudents, selectedStudentIds]);
+  const allReviewableSelected =
+    reviewableStudents.length > 0 &&
+    selectedReviews.length === reviewableStudents.length;
+
+  useEffect(() => {
+    setSelectedStudentIds((current) => {
+      if (!current.length) return current;
+      const eligible = new Set(
+        reviewableStudents.map((row) => row.student_id),
+      );
+      const next = current.filter((studentId) => eligible.has(studentId));
+      return next.length === current.length ? current : next;
+    });
+  }, [reviewableStudents]);
 
   const save = useMutation<ERaporHomeroomStudent, unknown, SaveArgs>({
     mutationFn: async ({ studentId, payload }) =>
@@ -413,6 +454,27 @@ export default function ERaporHomeroomPage() {
     setExpandedStudentId((current) =>
       current === studentId ? null : studentId,
     );
+  }
+
+  function toggleSelection(studentId: string) {
+    setSelectedStudentIds((current) =>
+      current.includes(studentId)
+        ? current.filter((id) => id !== studentId)
+        : [...current, studentId],
+    );
+  }
+
+  function toggleSelectAll() {
+    if (allReviewableSelected) {
+      setSelectedStudentIds([]);
+      return;
+    }
+    setSelectedStudentIds(reviewableStudents.map((row) => row.student_id));
+  }
+
+  function openReviewQueue(rows: ERaporHomeroomStudent[]) {
+    if (!rows.length) return;
+    setReviewQueue(rows.map(reviewTarget));
   }
 
   const hasClasses = years.length > 0 && (context.data?.rombels.length ?? 0) > 0;
@@ -517,6 +579,28 @@ export default function ERaporHomeroomPage() {
                 <span className="muted">{students.data.length} siswa aktif</span>
               )}
             </div>
+            {students.data && reviewableStudents.length > 0 && (
+              <div className="erapor-wali-review-bar">
+                <button
+                  type="button"
+                  className="erapor-wali-select-all"
+                  onClick={toggleSelectAll}
+                >
+                  {allReviewableSelected
+                    ? "Batalkan semua pilihan"
+                    : "Pilih semua rapor tersedia"}
+                </button>
+                <button
+                  type="button"
+                  className="button-with-icon erapor-wali-review-selected"
+                  onClick={() => openReviewQueue(selectedReviews)}
+                  disabled={!selectedReviews.length}
+                >
+                  <Eye size={16} aria-hidden="true" />
+                  Review terpilih ({selectedReviews.length})
+                </button>
+              </div>
+            )}
             {students.isPending && rombelId && (
               <p className="muted">Memuat daftar siswa...</p>
             )}
@@ -536,16 +620,41 @@ export default function ERaporHomeroomPage() {
                   const expanded = expandedStudentId === row.student_id;
                   const controlsId = `wali-student-${row.student_id}`;
                   const locked = row.status === "FINAL" || row.rombel_conflict;
+                  const reviewable = canReview(row);
                   const isSaving =
                     save.isPending && save.variables?.studentId === row.student_id;
                   return (
                     <li key={row.student_id} className="erapor-wali-card">
                       <div className="erapor-wali-summary">
-                        <div className="erapor-wali-identity">
-                          <strong>{row.full_name}</strong>
-                          <span className="muted">
-                            {row.nisn ? `NISN ${row.nisn}` : "NISN belum diisi"}
-                          </span>
+                        <div className="erapor-wali-identity-row">
+                          {reviewableStudents.length > 0 &&
+                            (reviewable ? (
+                              <label className="erapor-wali-check">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Pilih rapor ${row.full_name}`}
+                                  checked={selectedStudentIds.includes(
+                                    row.student_id,
+                                  )}
+                                  onChange={() =>
+                                    toggleSelection(row.student_id)
+                                  }
+                                />
+                              </label>
+                            ) : (
+                              <span
+                                className="erapor-wali-check-placeholder"
+                                aria-hidden="true"
+                              />
+                            ))}
+                          <div className="erapor-wali-identity">
+                            <strong>{row.full_name}</strong>
+                            <span className="muted">
+                              {row.nisn
+                                ? `NISN ${row.nisn}`
+                                : "NISN belum diisi"}
+                            </span>
+                          </div>
                         </div>
                         <span
                           className={`erapor-wali-status${
@@ -559,11 +668,11 @@ export default function ERaporHomeroomPage() {
                           Alpa {row.absent_days}
                         </p>
                         <div className="erapor-wali-actions-row">
-                          {row.card_id && !row.rombel_conflict && (
+                          {reviewable && (
                             <button
                               type="button"
                               className="button-with-icon erapor-wali-review"
-                              onClick={() => setReviewStudent(row)}
+                              onClick={() => openReviewQueue([row])}
                             >
                               <Eye size={16} aria-hidden="true" />
                               Review Rapor
@@ -610,13 +719,11 @@ export default function ERaporHomeroomPage() {
           </section>
         </div>
       )}
-      {reviewStudent && (
+      {reviewQueue && (
         <ReportReviewModal
           open
-          onClose={() => setReviewStudent(null)}
-          studentId={reviewStudent.student_id}
-          studentName={reviewStudent.full_name}
-          nisn={reviewStudent.nisn}
+          onClose={() => setReviewQueue(null)}
+          targets={reviewQueue}
           academicYearId={academicYearId}
           semester={semester}
         />

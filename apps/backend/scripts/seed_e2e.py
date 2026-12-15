@@ -146,13 +146,21 @@ def main() -> None:
                 start=1,
             )
         ]
+        second_homeroom_student = Student(
+            nisn="E2E-TEACHER-7E-2",
+            full_name="E2E Peserta 7E Dua",
+            gender="P",
+            rombel_id=rombel_wali.id,
+        )
         period = ExamPeriod(
             academic_year_id=year.id,
             period_type=ExamPeriodType.GANJIL,
             start_date=today,
             end_date=today + timedelta(days=14),
         )
-        db.add_all([student, report_student, *extra_students, period])
+        db.add_all(
+            [student, report_student, *extra_students, second_homeroom_student, period]
+        )
         db.flush()
 
         now = datetime.now(ZoneInfo("Asia/Makassar"))

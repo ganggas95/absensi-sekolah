@@ -84,6 +84,145 @@ test("homeroom teacher saves attendance, personality, and notes per student", as
   );
 });
 
+async function ensureRapor(
+  page: import("@playwright/test").Page,
+  name: string,
+) {
+  const card = page.locator(".erapor-wali-card").filter({ hasText: name });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Isi rekap" }).click();
+  await page.getByLabel("Sakit").fill("0");
+  await page.getByLabel("Izin").fill("0");
+  await page.getByLabel("Alpa").fill("0");
+
+  const saved = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      response.request().method() === "PUT" &&
+      url.pathname.includes("/api/v1/erapor/homeroom/students/")
+    );
+  });
+  await page.getByRole("button", { name: "Simpan Rekap" }).click();
+  expect((await saved).status()).toBe(200);
+
+  const toast = page
+    .getByRole("status")
+    .filter({ hasText: "Rekap disimpan" });
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Tutup notifikasi" }).click();
+  await expect(
+    card.getByRole("checkbox", { name: `Pilih rapor ${name}` }),
+  ).toBeVisible();
+  return card;
+}
+
+test("homeroom teacher reviews selected report cards in one queue", async ({
+  page,
+}) => {
+  await login(page, "e2e-wali", "e2e-wali-pass");
+  await page.goto("/erapor/wali-kelas");
+
+  const firstName = "E2E Murid 7E";
+  const secondName = "E2E Peserta 7E Dua";
+  const firstCard = await ensureRapor(page, firstName);
+  const secondCard = await ensureRapor(page, secondName);
+
+  await expect(
+    page.getByRole("button", { name: "Review terpilih (0)" }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Pilih semua rapor tersedia" })
+    .click();
+  await expect(
+    firstCard.getByRole("checkbox", { name: `Pilih rapor ${firstName}` }),
+  ).toBeChecked();
+  await expect(
+    secondCard.getByRole("checkbox", { name: `Pilih rapor ${secondName}` }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Batalkan semua pilihan" }).click();
+  await expect(
+    page.getByRole("button", { name: "Review terpilih (0)" }),
+  ).toBeDisabled();
+
+  await firstCard
+    .getByRole("checkbox", { name: `Pilih rapor ${firstName}` })
+    .check();
+  await secondCard
+    .getByRole("checkbox", { name: `Pilih rapor ${secondName}` })
+    .check();
+
+  let failedOnce = false;
+  await page.route("**/api/v1/erapor/cards/*/pdf*", async (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Simulasi kegagalan" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Review terpilih (2)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review Rapor" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Rapor 1 dari 2")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Rapor sebelumnya" }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: "Rapor berikutnya" }),
+  ).toBeEnabled();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Pratinjau rapor gagal dimuat",
+  );
+  await expect(dialog.locator("iframe")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Coba lagi" }).click();
+  await expect(dialog.locator("iframe")).toHaveAttribute(
+    "title",
+    `Pratinjau rapor ${firstName}`,
+  );
+
+  await dialog.getByRole("button", { name: "Rapor berikutnya" }).click();
+  await expect(dialog.getByText("Rapor 2 dari 2")).toBeVisible();
+  await expect(dialog.locator("iframe")).toHaveAttribute(
+    "title",
+    `Pratinjau rapor ${secondName}`,
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Rapor berikutnya" }),
+  ).toBeDisabled();
+
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Unduh PDF" }).click();
+  expect((await download).suggestedFilename()).toBe(
+    "rapor-E2E-TEACHER-7E-2-ganjil.pdf",
+  );
+
+  await dialog.getByRole("button", { name: "Rapor sebelumnya" }).click();
+  await expect(dialog.getByText("Rapor 1 dari 2")).toBeVisible();
+  await expect(dialog.locator("iframe")).toHaveAttribute(
+    "title",
+    `Pratinjau rapor ${firstName}`,
+  );
+
+  await page.getByLabel("Semester").selectOption("GENAP");
+  await expect(dialog).toBeHidden();
+  await page.getByLabel("Semester").selectOption("GANJIL");
+  await expect(
+    page.getByRole("button", { name: "Pilih semua rapor tersedia" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review terpilih (0)" }),
+  ).toBeDisabled();
+  await expect(
+    firstCard.getByRole("checkbox", { name: `Pilih rapor ${firstName}` }),
+  ).not.toBeChecked();
+});
+
 test("subject teacher without a homeroom gets the empty state", async ({
   page,
 }) => {

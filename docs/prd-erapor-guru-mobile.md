@@ -1,5 +1,7 @@
 # PRD — Input Nilai E-Rapor untuk Aplikasi Mobile Guru
 
+> **Digantikan oleh:** [PRD E-Rapor Guru & Wali Kelas — Mobile](prd-erapor-guru-wali-kelas-mobile.md) v2.0. Dokumen ini dipertahankan sebagai riwayat versi 1.0.
+
 | Field | Nilai |
 | --- | --- |
 | Nama dokumen | PRD Input Nilai E-Rapor — Mobile Guru |

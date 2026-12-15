@@ -1344,13 +1344,16 @@ export default function ERaporCardsPage() {
       <ReportReviewModal
         open={reviewOpen && Boolean(cardQuery.data)}
         onClose={() => setReviewOpen(false)}
-        studentId={studentId}
-        studentName={
-          cardQuery.data?.student_name ||
-          selectedStudent?.full_name ||
-          "Rapor Siswa"
-        }
-        nisn={cardQuery.data?.nisn || selectedStudent?.nisn || null}
+        targets={[
+          {
+            studentId,
+            studentName:
+              cardQuery.data?.student_name ||
+              selectedStudent?.full_name ||
+              "Rapor Siswa",
+            nisn: cardQuery.data?.nisn || selectedStudent?.nisn || null,
+          },
+        ]}
         academicYearId={academicYearId}
         semester={semester}
       />
