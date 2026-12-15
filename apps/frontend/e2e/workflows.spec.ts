@@ -32,11 +32,13 @@ test("creates a subject and student and verifies both persist after reload", asy
   await page.getByLabel("Kategori mapel").selectOption("MULOK");
   await page.getByLabel("Urutan mapel").fill("12");
   await page.getByLabel("KKM default").fill("70");
+  await page.getByLabel("Panjang interval default").fill("13.3");
   await page.getByRole("button", { name: "Simpan" }).click();
   await expect(page.getByText(`E2E Pelajaran ${suffix}`)).toBeVisible();
   const subjectRow = page.locator("tbody tr").filter({ hasText: `E2E Pelajaran ${suffix}` });
   await expect(subjectRow.locator('td[data-label="Urutan"]')).toHaveText("12");
   await subjectRow.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Panjang interval default")).toHaveValue("13.3");
   await page.getByPlaceholder("Nama Mata Pelajaran").fill(`E2E Pelajaran Updated ${suffix}`);
   await page.getByRole("button", { name: "Simpan" }).click();
   await expect(page.getByText(`E2E Pelajaran Updated ${suffix}`)).toBeVisible();

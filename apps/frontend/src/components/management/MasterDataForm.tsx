@@ -90,6 +90,10 @@ export default function MasterDataForm({
                 <input aria-label="KKM default" type="number" min={0} max={100} step="0.01"
                        placeholder="KKM default (opsional)" value={value("default_kkm")}
                        onChange={(event) => onChange("default_kkm", event.target.value)}/>
+                <input aria-label="Panjang interval default" type="number" min={0.01} max={100} step="0.01"
+                       inputMode="decimal" placeholder="Panjang interval default (opsional)"
+                       value={value("default_interval_length")}
+                       onChange={(event) => onChange("default_interval_length", event.target.value)}/>
             </>}
             {resource === "extracurriculars" && <>
                 <input autoFocus placeholder="Nama ekstrakurikuler" value={value("name")}

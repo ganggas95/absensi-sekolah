@@ -3,6 +3,11 @@ import type { AcademicYear } from "./management";
 export type Semester = "GANJIL" | "GENAP";
 export type ReportStatus = "DRAFT" | "FINAL";
 export type GradingMode = "K13" | "MERDEKA" | "KKM";
+export type PersonalityRating =
+  | "Sangat Baik"
+  | "Baik"
+  | "Cukup"
+  | "Kurang";
 export type PaperSize = "A4" | "F4" | "CUSTOM";
 export type PaperMargin = "NORMAL" | "NARROW" | "MODERATE";
 
@@ -32,6 +37,25 @@ export type ERaporRombelOption = {
   is_homeroom: boolean;
 };
 
+export type PredicateThreshold = {
+  min: number;
+  label: string;
+};
+
+export type PredicateIntervalRule = {
+  type: string;
+  rounding: string;
+};
+
+export type PredicateRule = {
+  type: string;
+  a_offset: number;
+  b_offset: number;
+  c_offset: number;
+  fallback: PredicateThreshold[];
+  interval_rule?: PredicateIntervalRule | null;
+};
+
 export type ERaporContext = {
   role: "ADMIN" | "GURU";
   teacher_id: string | null;
@@ -39,6 +63,7 @@ export type ERaporContext = {
   is_subject_teacher: boolean;
   subject_names: string[];
   grading_mode: GradingMode;
+  predicate_rule: PredicateRule;
   academic_years: AcademicYear[];
   rombels: ERaporRombelOption[];
 };
@@ -49,6 +74,7 @@ export type ReportCardSubject = {
   category: string;
   sort_order: number;
   kkm: number | null;
+  interval_length: number | null;
   knowledge_score: number | null;
   skills_score: number | null;
   final_score: number | null;
@@ -129,6 +155,7 @@ export type SubjectOption = {
   category: string;
   sort_order: number;
   default_kkm: number | null;
+  default_interval_length: number | null;
   is_active: boolean;
   in_schedule: boolean;
   has_grades: boolean;
@@ -154,6 +181,7 @@ export type GradeMatrix = {
   subject_id: string;
   subject_name: string;
   kkm: number | null;
+  interval_length: number | null;
   students: GradeMatrixStudent[];
 };
 
@@ -166,13 +194,7 @@ export type ERaporProfile = {
   school_npsn: string | null;
   grading_mode: GradingMode;
   predicates: { min: number; label: string }[];
-  predicate_rule?: {
-    type: string;
-    a_offset: number;
-    b_offset: number;
-    c_offset: number;
-    fallback: { min: number; label: string }[];
-  };
+  predicate_rule?: PredicateRule;
   batch_limit: number;
   current_headmaster_name: string | null;
   school_report_place: string | null;
@@ -228,4 +250,46 @@ export type ERaporOverview = {
   subjects_with_grades: number;
   expected_subjects: number;
   last_updated: string | null;
+};
+
+export type ERaporHomeroomRombel = {
+  id: string;
+  name: string;
+  class_level: string | null;
+  academic_year_id: string;
+};
+
+export type ERaporHomeroomContext = {
+  academic_years: AcademicYear[];
+  rombels: ERaporHomeroomRombel[];
+};
+
+export type ERaporHomeroomStudent = {
+  student_id: string;
+  full_name: string;
+  nisn: string | null;
+  card_id: string | null;
+  status: ReportStatus | null;
+  rombel_conflict: boolean;
+  sick_days: number;
+  permission_days: number;
+  absent_days: number;
+  behavior_score: string | null;
+  diligence_score: string | null;
+  neatness_score: string | null;
+  homeroom_notes: string | null;
+  updated_at: string | null;
+};
+
+export type ERaporHomeroomUpdate = {
+  academic_year_id: string;
+  semester: Semester;
+  rombel_id: string;
+  sick_days: number;
+  permission_days: number;
+  absent_days: number;
+  behavior_score: string | null;
+  diligence_score: string | null;
+  neatness_score: string | null;
+  homeroom_notes: string | null;
 };

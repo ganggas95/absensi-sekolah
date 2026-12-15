@@ -41,6 +41,7 @@ export type Subject = {
   category: "WAJIB" | "PILIHAN" | "MULOK";
   sort_order: number;
   default_kkm: number | null;
+  default_interval_length: number | null;
   is_active: boolean;
 };
 

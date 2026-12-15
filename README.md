@@ -102,9 +102,9 @@ Konfigurasi environment:
 - `REPORT_GRADING_MODE=KKM` (default Docker Compose; dapat diubah ke `K13`/`MERDEKA`)
 - `REPORT_BATCH_LIMIT=500`
 
-Predikat dihitung dari KKM mapel: **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**; bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
+Predikat dihitung dari KKM mapel. Tanpa Panjang Interval dipakai aturan lama **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**. Bila Panjang Interval diisi, dipakai **D < KKM, C ≤ KKM + interval, B ≤ KKM + 2×interval, A selebihnya** dengan dua batas turunan dibulatkan setengah ke atas ke bilangan bulat. Bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`.
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`, `0022_interval_length`.
 
 ## Menjalankan lokal
 

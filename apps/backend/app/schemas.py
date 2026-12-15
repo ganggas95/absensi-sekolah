@@ -1,8 +1,8 @@
 import uuid
 from datetime import date as date_type, datetime, time
-from typing import Generic, Literal, Self, TypeVar
+from typing import Annotated, Generic, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import (
     AttendanceStatus,
@@ -29,6 +29,19 @@ from app.services.report_paper import (
 from app.services.subject_order import DEFAULT_SUBJECT_SORT_ORDER
 
 T = TypeVar("T")
+
+
+def _validate_interval_length_precision(value: float) -> float:
+    if abs(round(value, 2) - value) > 1e-9:
+        raise ValueError("Panjang interval maksimal memiliki dua angka desimal")
+    return value
+
+
+IntervalLength = Annotated[
+    float,
+    Field(gt=0, le=100),
+    AfterValidator(_validate_interval_length_precision),
+]
 
 
 class PaginatedResponse(BaseModel, Generic[T]):
@@ -149,6 +162,7 @@ class SubjectCreate(BaseModel):
     category: Literal["WAJIB", "PILIHAN", "MULOK"] = "WAJIB"
     sort_order: int = Field(default=DEFAULT_SUBJECT_SORT_ORDER, ge=0, le=9999)
     default_kkm: float | None = Field(default=None, ge=0, le=100)
+    default_interval_length: IntervalLength | None = None
     is_active: bool = True
 
 
@@ -158,6 +172,7 @@ class SubjectUpdate(BaseModel):
     category: Literal["WAJIB", "PILIHAN", "MULOK"] | None = None
     sort_order: int | None = Field(default=None, ge=0, le=9999)
     default_kkm: float | None = Field(default=None, ge=0, le=100)
+    default_interval_length: IntervalLength | None = None
     is_active: bool | None = None
 
 
@@ -896,6 +911,7 @@ class ReportCardSubjectIn(BaseModel):
 
     subject_id: uuid.UUID
     kkm: float | None = Field(default=None, ge=0, le=100)
+    interval_length: IntervalLength | None = None
     knowledge_score: float | None = Field(default=None, ge=0, le=100)
     skills_score: float | None = Field(default=None, ge=0, le=100)
     final_score: float | None = Field(default=None, ge=0, le=100)
@@ -971,6 +987,7 @@ class BatchGradesRequest(BaseModel):
     rombel_id: uuid.UUID
     subject_id: uuid.UUID
     kkm: float | None = Field(default=None, ge=0, le=100)
+    interval_length: IntervalLength | None = None
     entries: list[GradeEntryIn] = Field(min_length=1, max_length=500)
 
     @model_validator(mode="after")
@@ -989,6 +1006,7 @@ class ReportCardSubjectOut(BaseModel):
     category: str = "WAJIB"
     sort_order: int = 0
     kkm: float | None = None
+    interval_length: float | None = None
     knowledge_score: float | None = None
     skills_score: float | None = None
     final_score: float | None = None
@@ -1067,6 +1085,7 @@ class GradeMatrixOut(BaseModel):
     subject_id: uuid.UUID
     subject_name: str
     kkm: float | None = None
+    interval_length: float | None = None
     students: list[GradeMatrixStudent] = Field(default_factory=list)
 
 
@@ -1084,6 +1103,7 @@ class SubjectOption(BaseModel):
     category: str = "WAJIB"
     sort_order: int = 0
     default_kkm: float | None = None
+    default_interval_length: float | None = None
     is_active: bool
     in_schedule: bool = False
     has_grades: bool = False
@@ -1173,12 +1193,18 @@ class PredicateThreshold(BaseModel):
     label: str
 
 
+class PredicateIntervalRule(BaseModel):
+    type: str = "KKM_INTERVAL"
+    rounding: str = "INTEGER_HALF_UP"
+
+
 class PredicateRule(BaseModel):
     type: str = "KKM_OFFSET"
     a_offset: float
     b_offset: float
     c_offset: float
     fallback: list[PredicateThreshold] = Field(default_factory=list)
+    interval_rule: PredicateIntervalRule | None = None
 
 
 class ERaporProfile(BaseModel):
@@ -1222,8 +1248,53 @@ class ERaporContextOut(BaseModel):
     is_subject_teacher: bool = False
     subject_names: list[str] = Field(default_factory=list)
     grading_mode: GradingMode
+    predicate_rule: PredicateRule
     academic_years: list[AcademicYearOut] = Field(default_factory=list)
     rombels: list[ERaporRombelOption] = Field(default_factory=list)
+
+
+class ERaporHomeroomRombel(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_level: str | None = None
+    academic_year_id: uuid.UUID
+
+
+class ERaporHomeroomContextOut(BaseModel):
+    academic_years: list[AcademicYearOut] = Field(default_factory=list)
+    rombels: list[ERaporHomeroomRombel] = Field(default_factory=list)
+
+
+class ERaporHomeroomStudent(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    card_id: uuid.UUID | None = None
+    status: ReportStatus | None = None
+    rombel_conflict: bool = False
+    sick_days: int = 0
+    permission_days: int = 0
+    absent_days: int = 0
+    behavior_score: str | None = None
+    diligence_score: str | None = None
+    neatness_score: str | None = None
+    homeroom_notes: str | None = None
+    updated_at: datetime | None = None
+
+
+class ERaporHomeroomUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+    sick_days: int = Field(ge=0, le=365)
+    permission_days: int = Field(ge=0, le=365)
+    absent_days: int = Field(ge=0, le=365)
+    behavior_score: str | None = Field(max_length=30)
+    diligence_score: str | None = Field(max_length=30)
+    neatness_score: str | None = Field(max_length=30)
+    homeroom_notes: str | None = Field(max_length=2000)
 
 
 class BatchPdfRequest(BaseModel):

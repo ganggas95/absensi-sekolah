@@ -23,6 +23,121 @@ async function verifyPdf(download: Download) {
 
 test.beforeEach(async ({ page }) => login(page));
 
+test("grade input header shows A–D intervals derived from the KKM", async ({
+  page,
+}) => {
+  await page.goto("/erapor");
+  await expect(
+    page.getByRole("heading", { name: "Input Nilai E-Rapor" }).first(),
+  ).toBeVisible();
+  const kkm = page.getByLabel("KKM mapel");
+  const interval = page.getByLabel("Panjang interval");
+  await expect(kkm).toBeVisible();
+  await expect(interval).toBeVisible();
+  await expect(page.locator(".erapor-grade-table tbody tr")).toHaveCount(2);
+
+  const legend = page.getByRole("region", { name: "Interval nilai" });
+  await expect(legend).toBeVisible();
+
+  await kkm.fill("");
+  await interval.fill("");
+  await expect(legend).toContainText("tanpa KKM");
+  await expect(legend.locator("li strong")).toHaveText(["D", "C", "B", "A"]);
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai A: 90 sampai 100" }),
+  ).toBeVisible();
+
+  await kkm.fill("65");
+  await expect(legend).toContainText("berdasarkan KKM 65");
+  await expect(legend).toContainText("tanpa Panjang Interval");
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai A: 75 sampai 100" }),
+  ).toBeVisible();
+
+  await kkm.fill("60");
+  await interval.fill("13.3");
+  await expect(legend).toContainText("interval 13,3");
+  await expect(legend.locator("li strong")).toHaveText(["D", "C", "B", "A"]);
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai D: di bawah 60" }),
+  ).toBeVisible();
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai C: 60 sampai 73" }),
+  ).toBeVisible();
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai B: di atas 73 sampai 87" }),
+  ).toBeVisible();
+  await expect(
+    legend.getByRole("listitem", { name: "Nilai A: di atas 87 sampai 100" }),
+  ).toBeVisible();
+  await expect(legend).not.toContainText(
+    /Belum Tercapai|Cukup|Baik|Sangat Baik/,
+  );
+  await expect(legend).toContainText("60 ≤ x ≤ 73");
+  await expect(legend).toContainText("73 < x ≤ 87");
+
+  await interval.fill("0");
+  await expect(legend.getByRole("status")).toContainText(
+    "Panjang Interval harus lebih dari 0",
+  );
+  await expect(legend.locator("li")).toHaveCount(0);
+  await interval.fill("13.3");
+
+  await kkm.fill("");
+  await expect(legend.getByRole("status")).toContainText(
+    "Isi KKM agar Panjang Interval dapat dipakai",
+  );
+  await kkm.fill("60");
+
+  await kkm.fill("120");
+  await expect(legend.getByRole("status")).toContainText("Masukkan KKM 0–100");
+  await expect(legend.locator("li")).toHaveCount(0);
+  await kkm.fill("60");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(legend).toBeVisible();
+  const box = await legend.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.width).toBeLessThanOrEqual(390);
+});
+
+test("saving a Panjang Interval stores the rounded grade bands", async ({
+  page,
+}) => {
+  await page.goto("/erapor");
+  await expect(
+    page.getByRole("heading", { name: "Input Nilai E-Rapor" }).first(),
+  ).toBeVisible();
+  await expect(page.locator(".erapor-grade-table tbody tr")).toHaveCount(2);
+
+  await page.getByLabel("KKM mapel").fill("60");
+  await page.getByLabel("Panjang interval").fill("13.3");
+  const rows = page.locator(".erapor-grade-table tbody tr");
+  const first = rows.filter({ hasText: "E2E Siswa" });
+  const second = rows.filter({ hasText: "E2E Report Siswa" });
+  await first.getByLabel("Nilai E2E Siswa").fill("73");
+  await second.getByLabel("Nilai E2E Report Siswa").fill("74");
+  await page.getByRole("button", { name: "Simpan Nilai" }).click();
+  await expect(page.getByText("Nilai disimpan")).toBeVisible();
+  await expect(first.locator('[data-label="Predikat"]')).toHaveText("C");
+  await expect(second.locator('[data-label="Predikat"]')).toHaveText("B");
+
+  await page.reload();
+  await expect(page.getByLabel("Panjang interval")).toHaveValue("13.3");
+  await expect(
+    page.getByRole("region", { name: "Interval nilai" }),
+  ).toContainText("interval 13,3");
+  await expect(first.locator('[data-label="Predikat"]')).toHaveText("C");
+  await expect(second.locator('[data-label="Predikat"]')).toHaveText("B");
+
+  // Restore the legacy KKM-only scale so later tests start from a known state.
+  await page.getByLabel("Panjang interval").fill("");
+  await page.getByLabel("KKM mapel").fill("70");
+  await page.getByRole("button", { name: "Simpan Nilai" }).click();
+  await expect(page.getByText("Nilai disimpan")).toBeVisible();
+});
+
 test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   page,
 }) => {
@@ -69,6 +184,7 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   ).toBeVisible();
 
   await expect(page.getByLabel("KKM mapel")).toBeVisible();
+  await page.getByLabel("Panjang interval").fill("");
   await page.getByLabel("KKM mapel").fill("70");
   const rows = page.locator(".erapor-grade-table tbody tr");
   await expect(rows).toHaveCount(2);
@@ -98,6 +214,17 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   await expect(page.locator(".erapor-readonly-summary")).toContainText("Orang tua/wali");
   await page.getByLabel(`Nilai ekstrakurikuler ${ekskulName}`).fill("B");
   await page.getByLabel(`Keterangan ekstrakurikuler ${ekskulName}`).fill("Aktif");
+
+  const review = page.getByRole("dialog", { name: "Review Rapor" });
+  await page.getByRole("button", { name: "Review Rapor" }).click();
+  await expect(review).toBeVisible();
+  await expect(review.locator("iframe")).toHaveAttribute(
+    "title",
+    /Pratinjau rapor E2E Siswa/,
+  );
+  await expect(review.getByRole("link", { name: "Unduh PDF" })).toBeVisible();
+  await review.getByRole("button", { name: "Tutup", exact: true }).click();
+  await expect(review).not.toBeVisible();
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Finalisasi Rapor" }).click();

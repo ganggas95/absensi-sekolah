@@ -16,6 +16,7 @@ from app.models import (
     ReportCard,
     ReportCardSubject,
     ReportStatus,
+    Role,
     Rombel,
     Semester,
     Student,
@@ -28,6 +29,10 @@ from app.schemas import (
     BatchGradesRequest,
     BatchPdfRequest,
     ERaporContextOut,
+    ERaporHomeroomContextOut,
+    ERaporHomeroomRombel,
+    ERaporHomeroomStudent,
+    ERaporHomeroomUpdate,
     ERaporOverview,
     ERaporProfile,
     ERaporRombelOption,
@@ -42,6 +47,7 @@ from app.schemas import (
     ReportCardSummary,
     ReportCardUpdate,
     ReportPaperSettingsOut,
+    PredicateIntervalRule,
     PredicateRule,
     PredicateThreshold,
     ReportPaperSettingsUpdate,
@@ -52,6 +58,7 @@ from app.services.report_cards import (
     KKM_PREDICATE_A_OFFSET,
     KKM_PREDICATE_B_OFFSET,
     KKM_PREDICATE_C_OFFSET,
+    KKM_INTERVAL_ROUNDING,
     class_rank_map,
     compute_final_score,
     create_report_card_pdf,
@@ -93,6 +100,69 @@ from app.services.school_profile import (
 from app.services.subject_order import effective_subject_sort_order
 
 router = APIRouter(prefix="/api/v1/erapor")
+
+PERSONALITY_OPTIONS = ("Sangat Baik", "Baik", "Cukup", "Kurang")
+PERSONALITY_FIELDS = {
+    "behavior_score": "Kelakuan",
+    "diligence_score": "Kerajinan",
+    "neatness_score": "Kerapian",
+}
+
+
+def _validate_personality_updates(
+    values: dict[str, str | None], card: ReportCard | None
+) -> None:
+    """Accept the four standard ratings, or an untouched legacy value."""
+    for field, value in values.items():
+        if value is None or value in PERSONALITY_OPTIONS:
+            continue
+        current = getattr(card, field, None) if card is not None else None
+        if value == current:
+            continue
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Nilai {PERSONALITY_FIELDS[field]} harus salah satu dari: "
+                + ", ".join(PERSONALITY_OPTIONS)
+            ),
+        )
+
+
+def _require_homeroom_access(current: User, rombel: Rombel) -> None:
+    if current.role == Role.ADMIN:
+        return
+    if rombel.homeroom_teacher_id != current.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Anda bukan wali kelas untuk kelas ini",
+        )
+
+
+def _homeroom_student_out(
+    student: Student, card: ReportCard | None, rombel_id: UUID
+) -> ERaporHomeroomStudent:
+    if card is None:
+        return ERaporHomeroomStudent(
+            student_id=student.id,
+            full_name=student.full_name,
+            nisn=student.nisn,
+        )
+    return ERaporHomeroomStudent(
+        student_id=student.id,
+        full_name=student.full_name,
+        nisn=student.nisn,
+        card_id=card.id,
+        status=card.status,
+        rombel_conflict=card.rombel_id != rombel_id,
+        sick_days=card.sick_days,
+        permission_days=card.permission_days,
+        absent_days=card.absent_days,
+        behavior_score=card.behavior_score,
+        diligence_score=card.diligence_score,
+        neatness_score=card.neatness_score,
+        homeroom_notes=card.homeroom_notes,
+        updated_at=card.updated_at,
+    )
 
 
 def _validate_context(
@@ -160,6 +230,7 @@ def _upsert_subject_row(
     entry,
     actor: User,
     kkm: float | None = None,
+    interval_length: float | None = None,
 ) -> int:
     now = datetime.now(timezone.utc)
     row = _entry_row(card, subject.id)
@@ -177,12 +248,18 @@ def _upsert_subject_row(
             return -1
         return 0
     resolved_kkm = kkm if kkm is not None else subject.default_kkm
+    resolved_interval_length = (
+        interval_length
+        if interval_length is not None
+        else subject.default_interval_length
+    )
     final, predicate = compute_final_score(
         card.grading_mode,
         entry.knowledge_score,
         entry.skills_score,
         entry.final_score,
         resolved_kkm,
+        resolved_interval_length,
     )
     if row is None:
         row = ReportCardSubject(
@@ -195,6 +272,7 @@ def _upsert_subject_row(
     row.category = subject.category or "WAJIB"
     row.sort_order = effective_subject_sort_order(subject.sort_order)
     row.kkm = resolved_kkm
+    row.interval_length = resolved_interval_length
     row.knowledge_score = entry.knowledge_score
     row.skills_score = entry.skills_score
     row.final_score = final
@@ -204,6 +282,23 @@ def _upsert_subject_row(
     card.updated_by = actor.id
     card.updated_at = now
     return 1
+
+
+def _predicate_rule() -> PredicateRule:
+    return PredicateRule(
+        type="KKM_OFFSET",
+        a_offset=KKM_PREDICATE_A_OFFSET,
+        b_offset=KKM_PREDICATE_B_OFFSET,
+        c_offset=KKM_PREDICATE_C_OFFSET,
+        fallback=[
+            PredicateThreshold(min=minimum, label=label)
+            for minimum, label in PREDICATES
+        ]
+        + [PredicateThreshold(min=0, label="D")],
+        interval_rule=PredicateIntervalRule(
+            type="KKM_INTERVAL", rounding=KKM_INTERVAL_ROUNDING
+        ),
+    )
 
 
 @router.get("/profile", response_model=ERaporProfile)
@@ -225,17 +320,7 @@ def erapor_profile(
         grading_mode=resolved.grading_mode,
         predicates=[{"min": minimum, "label": label} for minimum, label in PREDICATES]
         + [{"min": 0, "label": "D"}],
-        predicate_rule=PredicateRule(
-            type="KKM_OFFSET",
-            a_offset=KKM_PREDICATE_A_OFFSET,
-            b_offset=KKM_PREDICATE_B_OFFSET,
-            c_offset=KKM_PREDICATE_C_OFFSET,
-            fallback=[
-                PredicateThreshold(min=minimum, label=label)
-                for minimum, label in PREDICATES
-            ]
-            + [PredicateThreshold(min=0, label="D")],
-        ),
+        predicate_rule=_predicate_rule(),
         batch_limit=get_settings().report_batch_limit,
         current_headmaster_name=headmaster.name if headmaster else None,
         school_report_place=branding.report_place,
@@ -260,9 +345,8 @@ def erapor_context(
         is_subject_teacher=scope.is_subject_teacher,
         subject_names=list(scope.subject_names),
         grading_mode=resolved.grading_mode,
-        academic_years=[
-            AcademicYearOut.model_validate(year) for year in years
-        ],
+        predicate_rule=_predicate_rule(),
+        academic_years=[AcademicYearOut.model_validate(year) for year in years],
         rombels=[
             ERaporRombelOption(
                 id=rombel.id,
@@ -274,6 +358,143 @@ def erapor_context(
             for rombel in rombels
         ],
     )
+
+
+@router.get("/homeroom/context", response_model=ERaporHomeroomContextOut)
+def erapor_homeroom_context(
+    current: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    rombels_query = (
+        db.query(Rombel)
+        .filter(Rombel.academic_year_id.is_not(None))
+        .order_by(Rombel.name, Rombel.id)
+    )
+    if current.role != Role.ADMIN:
+        rombels_query = rombels_query.filter(Rombel.homeroom_teacher_id == current.id)
+    rombels = rombels_query.all()
+    year_ids = {rombel.academic_year_id for rombel in rombels}
+    years = (
+        db.query(AcademicYear)
+        .filter(AcademicYear.id.in_(year_ids))
+        .order_by(AcademicYear.year_name.desc(), AcademicYear.id)
+        .all()
+        if year_ids
+        else []
+    )
+    return ERaporHomeroomContextOut(
+        academic_years=[AcademicYearOut.model_validate(year) for year in years],
+        rombels=[
+            ERaporHomeroomRombel(
+                id=rombel.id,
+                name=rombel.name,
+                class_level=rombel.class_level,
+                academic_year_id=rombel.academic_year_id,
+            )
+            for rombel in rombels
+            if rombel.academic_year_id is not None
+        ],
+    )
+
+
+@router.get("/homeroom/students", response_model=list[ERaporHomeroomStudent])
+def erapor_homeroom_students(
+    academic_year_id: UUID,
+    semester: Semester,
+    rombel_id: UUID,
+    current: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    _, rombel = _validate_context(db, academic_year_id, rombel_id)
+    _require_homeroom_access(current, rombel)
+    students = (
+        db.query(Student)
+        .filter(
+            Student.rombel_id == rombel_id,
+            Student.is_active.is_(True),
+        )
+        .order_by(Student.full_name, Student.id)
+        .all()
+    )
+    cards = (
+        {
+            card.student_id: card
+            for card in db.query(ReportCard)
+            .filter(
+                ReportCard.academic_year_id == academic_year_id,
+                ReportCard.semester == semester,
+                ReportCard.student_id.in_([student.id for student in students]),
+            )
+            .all()
+        }
+        if students
+        else {}
+    )
+    return [
+        _homeroom_student_out(student, cards.get(student.id), rombel_id)
+        for student in students
+    ]
+
+
+@router.put("/homeroom/students/{student_id}", response_model=ERaporHomeroomStudent)
+def save_homeroom_student(
+    student_id: UUID,
+    payload: ERaporHomeroomUpdate,
+    current: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    year, rombel = _validate_context(db, payload.academic_year_id, payload.rombel_id)
+    _require_homeroom_access(current, rombel)
+    student = db.get(Student, student_id)
+    if not student or not student.is_active:
+        raise HTTPException(
+            status_code=422, detail="Siswa tidak ditemukan atau tidak aktif"
+        )
+    if student.rombel_id != rombel.id:
+        raise HTTPException(
+            status_code=422, detail="Siswa bukan anggota kelas yang dipilih"
+        )
+    card = get_card(db, student_id, payload.academic_year_id, payload.semester)
+    if card is not None and card.status == ReportStatus.FINAL:
+        raise HTTPException(status_code=409, detail="Rapor sudah final")
+    if card is not None and card.rombel_id != rombel.id:
+        raise HTTPException(
+            status_code=409,
+            detail="Rapor siswa tercatat di kelas lain untuk tahun ajaran ini",
+        )
+    _validate_personality_updates(
+        {
+            "behavior_score": payload.behavior_score,
+            "diligence_score": payload.diligence_score,
+            "neatness_score": payload.neatness_score,
+        },
+        card,
+    )
+    if card is None:
+        card, _ = ensure_card(
+            db,
+            student=student,
+            rombel=rombel,
+            academic_year=year,
+            semester=payload.semester,
+            actor=current,
+            grading_mode=grading_mode_for_year(db, year.id),
+        )
+    card.sick_days = payload.sick_days
+    card.permission_days = payload.permission_days
+    card.absent_days = payload.absent_days
+    card.behavior_score = payload.behavior_score
+    card.diligence_score = payload.diligence_score
+    card.neatness_score = payload.neatness_score
+    card.homeroom_notes = payload.homeroom_notes
+    card.updated_by = current.id
+    card.updated_at = datetime.now(timezone.utc)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return _homeroom_student_out(student, card, rombel.id)
 
 
 @router.get("/settings", response_model=ERaporSettingsOut)
@@ -415,6 +636,11 @@ def list_subject_options(
             default_kkm=(
                 float(subject.default_kkm) if subject.default_kkm is not None else None
             ),
+            default_interval_length=(
+                float(subject.default_interval_length)
+                if subject.default_interval_length is not None
+                else None
+            ),
             is_active=subject.is_active,
             in_schedule=subject.id in expected_ids,
             has_grades=subject.id in graded_ids,
@@ -525,6 +751,14 @@ def grade_matrix(
             break
     if matrix_kkm is None and subject.default_kkm is not None:
         matrix_kkm = float(subject.default_kkm)
+    matrix_interval_length = None
+    for card in cards.values():
+        grade = _entry_row(card, subject.id)
+        if grade and grade.interval_length is not None:
+            matrix_interval_length = float(grade.interval_length)
+            break
+    if matrix_interval_length is None and subject.default_interval_length is not None:
+        matrix_interval_length = float(subject.default_interval_length)
     rows = []
     for student in students:
         card = cards.get(student.id)
@@ -562,6 +796,7 @@ def grade_matrix(
         subject_id=subject.id,
         subject_name=subject.name,
         kkm=matrix_kkm,
+        interval_length=matrix_interval_length,
         students=rows,
     )
 
@@ -652,7 +887,13 @@ def save_grades(
                 cards[student.id] = card
                 created += int(was_created)
             changed = _upsert_subject_row(
-                db, card, subject, entry, current, payload.kkm
+                db,
+                card,
+                subject,
+                entry,
+                current,
+                payload.kkm,
+                payload.interval_length,
             )
             if changed > 0:
                 saved += 1
@@ -809,12 +1050,21 @@ def save_report_card(
                 row.skills_score,
                 row.final_score,
                 row.kkm,
+                row.interval_length,
             )
     card.homeroom_notes = payload.homeroom_notes
     card.sick_days = payload.sick_days
     card.permission_days = payload.permission_days
     card.absent_days = payload.absent_days
     fields = payload.model_fields_set
+    _validate_personality_updates(
+        {
+            field: getattr(payload, field)
+            for field in PERSONALITY_FIELDS
+            if field in fields
+        },
+        card,
+    )
     if "behavior_score" in fields:
         card.behavior_score = payload.behavior_score
     if "diligence_score" in fields:
@@ -889,10 +1139,27 @@ def export_report_card(
     student_id: UUID,
     academic_year_id: UUID,
     semester: Semester,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    card = _card_or_404(db, student_id, academic_year_id, semester)
+    card = get_card(db, student_id, academic_year_id, semester)
+    if current.role != Role.ADMIN:
+        target_rombel_id = card.rombel_id if card is not None else None
+        if target_rombel_id is None:
+            student = db.get(Student, student_id)
+            if student is None:
+                raise HTTPException(status_code=404, detail="Siswa tidak ditemukan")
+            target_rombel_id = student.rombel_id
+        if target_rombel_id is None:
+            raise HTTPException(
+                status_code=403, detail="Anda bukan wali kelas untuk siswa ini"
+            )
+        target_rombel = db.get(Rombel, target_rombel_id)
+        if target_rombel is None:
+            raise HTTPException(status_code=404, detail="Rombel tidak ditemukan")
+        _require_homeroom_access(current, target_rombel)
+    if card is None:
+        raise HTTPException(status_code=404, detail="Rapor siswa belum dibuat")
     branding = get_school_branding(db)
     rank_info = class_rank_map(db, card.academic_year_id, card.semester, card.rombel_id)
     pdf = create_report_card_pdf(

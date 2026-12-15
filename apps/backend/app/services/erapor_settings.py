@@ -398,6 +398,7 @@ def apply_settings(
                 subject.skills_score,
                 subject.final_score,
                 subject.kkm,
+                subject.interval_length,
             )
     record_audit(
         db,

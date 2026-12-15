@@ -4,6 +4,12 @@ import { ExternalLink, Save } from "lucide-react";
 import Link from "next/link";
 import AdminLayout from "../components/AdminLayout";
 import Toast from "../components/Toast";
+import GradeIntervalLegend from "../components/erapor/GradeIntervalLegend";
+import {
+  buildGradeBands,
+  parseIntervalLengthInput,
+  parseKkmInput,
+} from "../lib/erapor-grading";
 import { api } from "../services/api";
 import type {
   ERaporContext,
@@ -71,6 +77,7 @@ export default function ERaporInputPage() {
   const [rombelId, setRombelId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [kkmInput, setKkmInput] = useState("");
+  const [intervalInput, setIntervalInput] = useState("");
   const [rows, setRows] = useState<GradeRow[]>([]);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -178,6 +185,56 @@ export default function ERaporInputPage() {
     () => subjects.data?.find((subject) => subject.id === subjectId),
     [subjects.data, subjectId],
   );
+  const parsedKkm = useMemo(() => parseKkmInput(kkmInput), [kkmInput]);
+  const parsedIntervalLength = useMemo(
+    () => parseIntervalLengthInput(intervalInput),
+    [intervalInput],
+  );
+  const effectiveKkm = useMemo<number | null>(() => {
+    // Only KKM mode submits a per-save KKM. Other modes are saved against the
+    // subject default, so their legend must not use a stale saved KKM.
+    if (mode !== "KKM") return selectedSubject?.default_kkm ?? null;
+    if (!parsedKkm.valid) return null;
+    if (parsedKkm.value !== null) return parsedKkm.value;
+    return selectedSubject?.default_kkm ?? null;
+  }, [mode, parsedKkm, selectedSubject]);
+  const effectiveIntervalLength = useMemo<number | null>(() => {
+    if (mode !== "KKM") return selectedSubject?.default_interval_length ?? null;
+    if (!parsedIntervalLength.valid) return null;
+    if (parsedIntervalLength.value !== null) return parsedIntervalLength.value;
+    return selectedSubject?.default_interval_length ?? null;
+  }, [mode, parsedIntervalLength, selectedSubject]);
+  const gradeIntervalMessage =
+    mode === "KKM" && !parsedKkm.valid
+      ? "Masukkan KKM 0–100 untuk melihat interval."
+      : mode === "KKM" && !parsedIntervalLength.valid
+        ? "Panjang Interval harus lebih dari 0, maksimal 100, dengan maksimal dua angka desimal."
+        : effectiveIntervalLength !== null && effectiveKkm === null
+          ? "Isi KKM agar Panjang Interval dapat dipakai."
+          : null;
+  const gradeIntervalBands = useMemo(
+    () =>
+      context.data?.predicate_rule && !gradeIntervalMessage
+        ? buildGradeBands(
+            context.data.predicate_rule,
+            effectiveKkm,
+            effectiveIntervalLength,
+          )
+        : [],
+    [
+      context.data?.predicate_rule,
+      effectiveIntervalLength,
+      effectiveKkm,
+      gradeIntervalMessage,
+    ],
+  );
+  const showGradeInterval = Boolean(
+    selectedSubject &&
+      context.data?.predicate_rule &&
+      grades.data &&
+      !grades.isPending &&
+      !grades.isError,
+  );
   const homeroomNames = rombels
     .filter((rombel) => rombel.is_homeroom)
     .map((rombel) => rombel.name);
@@ -191,6 +248,20 @@ export default function ERaporInputPage() {
         : context.data?.is_subject_teacher
           ? "Guru Mapel"
           : "Belum ada penugasan";
+
+  useEffect(() => {
+    if (!grades.data) return;
+    if (grades.data.interval_length !== null && grades.data.interval_length !== undefined) {
+      setIntervalInput(String(grades.data.interval_length));
+    } else if (
+      selectedSubject?.default_interval_length !== null &&
+      selectedSubject?.default_interval_length !== undefined
+    ) {
+      setIntervalInput(String(selectedSubject.default_interval_length));
+    } else {
+      setIntervalInput("");
+    }
+  }, [grades.data, selectedSubject]);
 
   useEffect(() => {
     if (!grades.data) return;
@@ -220,6 +291,8 @@ export default function ERaporInputPage() {
           rombel_id: rombelId,
           subject_id: subjectId,
           kkm: mode === "KKM" ? numberOrNull(kkmInput) : undefined,
+          interval_length:
+            mode === "KKM" ? (parsedIntervalLength.value ?? null) : undefined,
           entries,
         })
       ).data;
@@ -254,6 +327,14 @@ export default function ERaporInputPage() {
       setToast({
         title: "Pilih konteks",
         message: "Tahun ajaran, rombel, dan mata pelajaran wajib dipilih.",
+        variant: "error",
+      });
+      return;
+    }
+    if (mode === "KKM" && (!parsedKkm.valid || !parsedIntervalLength.valid)) {
+      setToast({
+        title: "Periksa skala nilai",
+        message: gradeIntervalMessage || "KKM dan Panjang Interval belum valid.",
         variant: "error",
       });
       return;
@@ -367,18 +448,34 @@ export default function ERaporInputPage() {
               </select>
             </label>
             {mode === "KKM" && (
-              <label>
-                <span>KKM</span>
-                <input
-                  aria-label="KKM mapel"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  value={kkmInput}
-                  onChange={(event) => setKkmInput(event.target.value)}
-                />
-              </label>
+              <>
+                <label>
+                  <span>KKM</span>
+                  <input
+                    aria-label="KKM mapel"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    value={kkmInput}
+                    onChange={(event) => setKkmInput(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Panjang Interval</span>
+                  <input
+                    aria-label="Panjang interval"
+                    type="number"
+                    min={0.01}
+                    max={100}
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="Contoh: 13,3"
+                    value={intervalInput}
+                    onChange={(event) => setIntervalInput(event.target.value)}
+                  />
+                </label>
+              </>
             )}
           </div>
           <div className="erapor-teacher-scope">
@@ -424,7 +521,7 @@ export default function ERaporInputPage() {
         </section>
 
         <section className="panel erapor-grade-panel">
-          <div className="panel-heading">
+          <div className="panel-heading erapor-grade-heading">
             <div>
               <p className="eyebrow">INPUT NILAI</p>
               <h3>{selectedSubject?.name || "Pilih mata pelajaran"}</h3>
@@ -433,6 +530,14 @@ export default function ERaporInputPage() {
               <Save size={16} aria-hidden="true" />
               {save.isPending ? "Menyimpan..." : "Simpan Nilai"}
             </button>
+            {showGradeInterval && (
+              <GradeIntervalLegend
+                bands={gradeIntervalBands}
+                kkm={effectiveKkm}
+                intervalLength={effectiveIntervalLength}
+                message={gradeIntervalMessage}
+              />
+            )}
           </div>
           {grades.isError && (
             <p className="error" role="alert">

@@ -133,6 +133,7 @@ class Subject(Base):
     category: Mapped[str] = mapped_column(String(20), default="WAJIB")
     sort_order: Mapped[int] = mapped_column(Integer, default=DEFAULT_SUBJECT_SORT_ORDER)
     default_kkm: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    default_interval_length: Mapped[float | None] = mapped_column(Numeric(5, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
@@ -854,6 +855,7 @@ class ReportCardSubject(Base):
     category: Mapped[str] = mapped_column(String(20), default="WAJIB")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     kkm: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    interval_length: Mapped[float | None] = mapped_column(Numeric(5, 2))
     knowledge_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
     skills_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
     final_score: Mapped[float | None] = mapped_column(Numeric(5, 2))

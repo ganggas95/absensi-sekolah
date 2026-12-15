@@ -66,6 +66,7 @@ const adminNav: NavEntry[] = [
     {
         label: "E-Rapor", icon: FileText, children: [
             {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Rekap Wali Kelas", href: "/erapor/wali-kelas", icon: ClipboardList},
             {label: "Rapor Siswa", href: "/erapor/rapor", icon: FileText},
             {label: "Pengaturan E-Rapor", href: "/erapor/settings", icon: Settings},
         ]
@@ -90,6 +91,7 @@ const teacherNav: NavEntry[] = [
     {
         label: "E-Rapor", icon: FileText, children: [
             {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Rekap Wali Kelas", href: "/erapor/wali-kelas", icon: ClipboardList},
         ]
     },
 ];

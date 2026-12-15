@@ -175,6 +175,13 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         assert rule["b_offset"] == 0
         assert rule["c_offset"] == -10
         assert rule["fallback"][-1] == {"min": 0, "label": "D"}
+        assert rule["interval_rule"] == {
+            "type": "KKM_INTERVAL",
+            "rounding": "INTEGER_HALF_UP",
+        }
+        admin_context = client.get("/api/v1/erapor/context")
+        assert admin_context.status_code == 200
+        assert admin_context.json()["predicate_rule"] == rule
         paper = profile.json()["paper"]
         assert paper["size"] == "A4"
         assert paper["margin"] == "NORMAL"
@@ -312,6 +319,100 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         assert rows[str(students[0].id)]["predicate"] == "A"
         assert rows[str(students[1].id)]["predicate"] == "B"
         assert matrix.json()["kkm"] == 70
+        assert matrix.json()["interval_length"] is None
+
+        # KKM 60 + interval 13.3 -> C <= 73, B <= 87, A > 87.
+        with_interval = client.put(
+            "/api/v1/erapor/grades",
+            json={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+                "kkm": 60,
+                "interval_length": 13.3,
+                "entries": [
+                    {
+                        "student_id": str(students[0].id),
+                        "knowledge_score": 85,
+                        "skills_score": 80,
+                    },
+                    {
+                        "student_id": str(students[1].id),
+                        "knowledge_score": 75,
+                        "skills_score": 70,
+                    },
+                ],
+            },
+        )
+        assert with_interval.status_code == 200
+        matrix = client.get(
+            "/api/v1/erapor/grades",
+            params={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+            },
+        )
+        rows = {row["student_id"]: row for row in matrix.json()["students"]}
+        assert matrix.json()["interval_length"] == 13.3
+        assert rows[str(students[0].id)]["predicate"] == "B"
+        assert rows[str(students[1].id)]["predicate"] == "C"
+
+        for invalid_interval in (0, 13.333, 100.01):
+            rejected_interval = client.put(
+                "/api/v1/erapor/grades",
+                json={
+                    "academic_year_id": str(year.id),
+                    "semester": "GANJIL",
+                    "rombel_id": str(rombel.id),
+                    "subject_id": str(subject.id),
+                    "interval_length": invalid_interval,
+                    "entries": [
+                        {
+                            "student_id": str(students[0].id),
+                            "final_score": 80,
+                        }
+                    ],
+                },
+            )
+            assert rejected_interval.status_code == 422
+
+        # Saving without an interval returns the subject to the legacy KKM rule.
+        restored = client.put(
+            "/api/v1/erapor/grades",
+            json={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+                "kkm": 70,
+                "entries": [
+                    {
+                        "student_id": str(students[0].id),
+                        "knowledge_score": 85,
+                        "skills_score": 80,
+                    },
+                    {
+                        "student_id": str(students[1].id),
+                        "knowledge_score": 75,
+                        "skills_score": 70,
+                    },
+                ],
+            },
+        )
+        assert restored.status_code == 200
+        matrix = client.get(
+            "/api/v1/erapor/grades",
+            params={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+                "rombel_id": str(rombel.id),
+                "subject_id": str(subject.id),
+            },
+        )
+        assert matrix.json()["interval_length"] is None
 
         card = (
             session.query(ReportCard)
@@ -502,6 +603,7 @@ def test_erapor_grades_cards_finalize_pdf_and_rbac():
         guru_context = client.get("/api/v1/erapor/context")
         assert guru_context.status_code == 200
         assert guru_context.json()["rombels"] == []
+        assert guru_context.json()["predicate_rule"] == rule
         assert (
             client.get(
                 "/api/v1/erapor/subjects",
@@ -602,6 +704,7 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         category="PILIHAN",
         sort_order=2,
         default_kkm=70,
+        default_interval_length=13.3,
     )
     subject_without_kkm = Subject(
         code="KKM-IPA",
@@ -701,9 +804,9 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
                 "rombel_id": str(rombel.id),
                 "grading_mode": "KKM",
                 "homeroom_notes": "Tingkatkan prestasi",
-                "behavior_score": "A",
-                "diligence_score": "B",
-                "neatness_score": "A",
+                "behavior_score": "Sangat Baik",
+                "diligence_score": "Baik",
+                "neatness_score": "Cukup",
                 "extracurriculars": [
                     {
                         "extracurricular_id": str(master_extracurricular.id),
@@ -733,6 +836,7 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         assert data["class_rank"] == 1
         assert data["class_size"] == 2
         assert data["subjects"][0]["kkm"] == 70
+        assert data["subjects"][0]["interval_length"] == 13.3
         assert data["subjects"][0]["category"] == "PILIHAN"
         assert data["extracurriculars"][0]["name"] == "Tajwid"
         assert data["extracurriculars"][0]["extracurricular_id"] == str(
@@ -767,7 +871,7 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         assert final_data["parent_name"] == "Orang Tua Baru"
         assert final_data["report_place"] == "Tempat Baru"
         assert final_data["report_date"] == local_today().isoformat()
-        assert final_data["subjects"][0]["predicate"] == "A"
+        assert final_data["subjects"][0]["predicate"] == "C"
 
         # FINAL keeps the paper snapshot even after the year settings change.
         session.refresh(stored_card)

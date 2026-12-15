@@ -34,6 +34,7 @@
 .erapor-selectors input,
 .erapor-selectors select,
 .erapor-form-grid input,
+.erapor-form-grid select,
 .erapor-form-grid textarea,
 .erapor-subject-table input,
 .erapor-grade-table input {
@@ -93,6 +94,65 @@
     font-weight: 600;
 }
 
+.erapor-grade-heading .erapor-grade-interval {
+    display: grid;
+    flex: 1 0 100%;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #e2e7ef;
+    border-radius: 10px;
+    background: #f7f9fc;
+}
+
+.erapor-grade-interval-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+
+.erapor-grade-interval-title {
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.erapor-grade-interval-note {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-grade-interval-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    color: var(--muted);
+    font-size: 12px;
+    list-style: none;
+}
+
+.erapor-grade-interval-list li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.erapor-grade-interval-list strong {
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.erapor-grade-interval-hint {
+    margin: 0;
+    color: var(--danger);
+    font-size: 12px;
+}
+
 .erapor-table-wrap {
     overflow-x: auto;
 }
@@ -102,7 +162,7 @@
 }
 
 .erapor-subject-table {
-    min-width: 860px;
+    min-width: 980px;
 }
 
 .erapor-subject-table input,
@@ -496,5 +556,381 @@
 @media (max-width: 640px) {
     .erapor-settings-history li {
         font-size: 11px;
+    }
+}
+
+/* Rekap Wali Kelas */
+.erapor-wali-page {
+    display: grid;
+    gap: 18px;
+}
+
+.erapor-wali-page .panel-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.erapor-wali-filters {
+    display: grid;
+    gap: 12px;
+}
+
+.erapor-wali-filters label,
+.erapor-wali-form label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.erapor-wali-filters select,
+.erapor-wali-form input,
+.erapor-wali-form select,
+.erapor-wali-form textarea {
+    width: 100%;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.erapor-wali-form textarea {
+    padding: 10px 12px;
+    resize: vertical;
+}
+
+.erapor-wali-list {
+    display: grid;
+    gap: 12px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.erapor-wali-card {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+}
+
+.erapor-wali-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: start;
+    padding: 14px;
+}
+
+.erapor-wali-identity {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.erapor-wali-identity strong {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+}
+
+.erapor-wali-identity span {
+    font-size: 12px;
+}
+
+.erapor-wali-status {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #e7edff;
+    color: #2847b8;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.erapor-wali-status.locked {
+    background: #f3f4f6;
+    color: #596273;
+}
+
+.erapor-wali-stats {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.erapor-wali-actions-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.erapor-wali-actions-row > button {
+    flex: 1 1 auto;
+}
+
+.erapor-wali-toggle,
+.erapor-wali-review {
+    min-height: 44px;
+}
+
+.erapor-wali-toggle {
+    border: 1px solid #d7e0ff;
+    background: #eef2ff;
+    color: #2847b8;
+}
+
+.erapor-wali-toggle:hover:not(:disabled) {
+    background: #e1e8ff;
+}
+
+.erapor-wali-review {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+}
+
+.erapor-wali-review:hover:not(:disabled) {
+    background: #f3f6fc;
+}
+
+.erapor-wali-form {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    background: #fbfcff;
+}
+
+.erapor-wali-form fieldset {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.erapor-wali-form legend {
+    margin-bottom: 8px;
+    padding: 0;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.erapor-wali-form-grid {
+    display: grid;
+    gap: 10px;
+}
+
+.erapor-wali-notes small {
+    justify-self: end;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.erapor-wali-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.erapor-wali-secondary {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+}
+
+.erapor-wali-secondary:hover:not(:disabled) {
+    background: #f3f6fc;
+}
+
+.erapor-wali-readonly {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    background: #fbfcff;
+    font-size: 13px;
+}
+
+.erapor-wali-lock-note {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #e4e8f0;
+    border-radius: 9px;
+    background: #f6f8fc;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.erapor-wali-readonly dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+}
+
+.erapor-wali-readonly dl div {
+    display: grid;
+    gap: 3px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #fff;
+}
+
+.erapor-wali-readonly dt,
+.erapor-wali-readonly-label {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.erapor-wali-readonly dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.erapor-wali-readonly-notes {
+    margin: 6px 0 0;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+    .erapor-wali-filters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .erapor-wali-summary {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+    }
+
+    .erapor-wali-stats {
+        grid-column: 1 / 2;
+    }
+
+    .erapor-wali-actions-row {
+        grid-column: 3 / 4;
+        grid-row: 1 / 3;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .erapor-wali-form-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .erapor-wali-readonly dl {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.modal-dialog.modal-dialog-wide {
+    width: min(1040px, calc(100vw - 32px));
+    max-width: 1040px;
+}
+
+.report-review {
+    display: grid;
+    gap: 12px;
+}
+
+.report-review-meta {
+    display: grid;
+    gap: 2px;
+}
+
+.report-review-meta strong {
+    font-size: 15px;
+}
+
+.report-review-meta span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.report-review-stage {
+    display: grid;
+    place-items: center;
+    height: min(68vh, 780px);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #f3f5f9;
+}
+
+.report-review-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
+}
+
+.report-review-error {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+}
+
+.report-review-error p {
+    margin: 0;
+    color: #b42318;
+    font-size: 13px;
+}
+
+.report-review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.report-review-download {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.report-review-download:hover {
+    background: var(--blue-hover);
+}
+
+.report-review-close {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+}
+
+.report-review-close:hover:not(:disabled) {
+    background: #f3f6fc;
+}
+
+@media (max-width: 640px) {
+    .report-review-stage {
+        height: min(58vh, 560px);
     }
 }

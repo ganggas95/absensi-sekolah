@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Download,
+  Eye,
   Plus,
   Save,
   Settings2,
@@ -13,7 +14,12 @@ import { useRouter } from "next/router";
 import AdminLayout from "../../components/AdminLayout";
 import ModalDialog from "../../components/ModalDialog";
 import PaperSettingsModal from "../../components/erapor/PaperSettingsModal";
+import ReportReviewModal from "../../components/erapor/ReportReviewModal";
 import Toast from "../../components/Toast";
+import {
+  PERSONALITY_OPTIONS,
+  legacyPersonalityOption,
+} from "../../lib/erapor-personality";
 import { api } from "../../services/api";
 import type {
   AcademicYear,
@@ -35,6 +41,7 @@ type CardSubjectRow = {
   subject_id: string;
   name: string;
   kkm: string;
+  intervalLength: string;
   knowledge: string;
   skills: string;
   finalInput: string;
@@ -75,6 +82,8 @@ function toSubjectRow(subject: ReportCard["subjects"][number]): CardSubjectRow {
     subject_id: subject.subject_id,
     name: subject.subject_name,
     kkm: subject.kkm === null ? "" : String(subject.kkm),
+    intervalLength:
+      subject.interval_length === null ? "" : String(subject.interval_length),
     knowledge: subject.knowledge_score === null ? "" : String(subject.knowledge_score),
     skills: subject.skills_score === null ? "" : String(subject.skills_score),
     finalInput: subject.final_score === null ? "" : String(subject.final_score),
@@ -163,6 +172,7 @@ export default function ERaporCardsPage() {
   const [addSubjectId, setAddSubjectId] = useState("");
   const [paperOpen, setPaperOpen] = useState(false);
   const [paperError, setPaperError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const queryInitialised = useRef(false);
 
   const studentId = typeof router.query.student_id === "string" ? router.query.student_id : "";
@@ -404,7 +414,12 @@ export default function ERaporCardsPage() {
                 knowledge_score: numberOrNull(row.knowledge),
                 skills_score: numberOrNull(row.skills),
               }),
-          ...(mode === "KKM" ? { kkm: numberOrNull(row.kkm) } : {}),
+          ...(mode === "KKM"
+            ? {
+                kkm: numberOrNull(row.kkm),
+                interval_length: numberOrNull(row.intervalLength),
+              }
+            : {}),
           description: row.description.trim() || null,
         })),
       };
@@ -572,6 +587,10 @@ export default function ERaporCardsPage() {
           subject_id: option.id,
           name: option.name,
           kkm: option.default_kkm === null ? "" : String(option.default_kkm),
+          intervalLength:
+            option.default_interval_length === null
+              ? ""
+              : String(option.default_interval_length),
           knowledge: "",
           skills: "",
           finalInput: "",
@@ -623,6 +642,7 @@ export default function ERaporCardsPage() {
   }
 
   function closeEditor() {
+    setReviewOpen(false);
     router.push({
       pathname: "/erapor/rapor",
       query: { academic_year_id: academicYearId, semester, rombel_id: rombelId },
@@ -766,6 +786,15 @@ export default function ERaporCardsPage() {
                 <button
                   type="button"
                   className="button-with-icon"
+                  onClick={() => setReviewOpen(true)}
+                  disabled={!cardQuery.data}
+                >
+                  <Eye size={16} aria-hidden="true" />
+                  Review Rapor
+                </button>
+                <button
+                  type="button"
+                  className="button-with-icon"
                   onClick={downloadPdf}
                 >
                   <Download size={16} aria-hidden="true" />
@@ -877,27 +906,63 @@ export default function ERaporCardsPage() {
                 </label>
                 <label>
                   <span>Kelakuan</span>
-                  <input
+                  <select
                     aria-label="Nilai kelakuan"
                     value={form.behavior_score}
                     onChange={(event) => updateField("behavior_score", event.target.value)}
-                  />
+                  >
+                    <option value="">Belum diisi</option>
+                    {legacyPersonalityOption(form.behavior_score) && (
+                      <option value={form.behavior_score}>
+                        Nilai lama: {form.behavior_score}
+                      </option>
+                    )}
+                    {PERSONALITY_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   <span>Kerajinan</span>
-                  <input
+                  <select
                     aria-label="Nilai kerajinan"
                     value={form.diligence_score}
                     onChange={(event) => updateField("diligence_score", event.target.value)}
-                  />
+                  >
+                    <option value="">Belum diisi</option>
+                    {legacyPersonalityOption(form.diligence_score) && (
+                      <option value={form.diligence_score}>
+                        Nilai lama: {form.diligence_score}
+                      </option>
+                    )}
+                    {PERSONALITY_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   <span>Kerapian</span>
-                  <input
+                  <select
                     aria-label="Nilai kerapian"
                     value={form.neatness_score}
                     onChange={(event) => updateField("neatness_score", event.target.value)}
-                  />
+                  >
+                    <option value="">Belum diisi</option>
+                    {legacyPersonalityOption(form.neatness_score) && (
+                      <option value={form.neatness_score}>
+                        Nilai lama: {form.neatness_score}
+                      </option>
+                    )}
+                    {PERSONALITY_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="resource-form-wide">
                   <span>Catatan wali kelas</span>
@@ -950,6 +1015,7 @@ export default function ERaporCardsPage() {
                       {mode === "KKM" ? (
                         <>
                           <th>KKM</th>
+                          <th>Panjang Interval</th>
                           <th>Nilai</th>
                         </>
                       ) : mode === "MERDEKA" ? (
@@ -984,6 +1050,20 @@ export default function ERaporCardsPage() {
                                   value={row.kkm}
                                   onChange={(event) =>
                                     updateSubject(index, "kkm", event.target.value)
+                                  }
+                                />
+                              </td>
+                              <td data-label="Panjang Interval">
+                                <input
+                                  aria-label={`Panjang interval ${row.name}`}
+                                  type="number"
+                                  min={0.01}
+                                  max={100}
+                                  step="0.01"
+                                  inputMode="decimal"
+                                  value={row.intervalLength}
+                                  onChange={(event) =>
+                                    updateSubject(index, "intervalLength", event.target.value)
                                   }
                                 />
                               </td>
@@ -1260,6 +1340,20 @@ export default function ERaporCardsPage() {
           </div>
         </form>
       </ModalDialog>
+
+      <ReportReviewModal
+        open={reviewOpen && Boolean(cardQuery.data)}
+        onClose={() => setReviewOpen(false)}
+        studentId={studentId}
+        studentName={
+          cardQuery.data?.student_name ||
+          selectedStudent?.full_name ||
+          "Rapor Siswa"
+        }
+        nisn={cardQuery.data?.nisn || selectedStudent?.nisn || null}
+        academicYearId={academicYearId}
+        semester={semester}
+      />
 
       <PaperSettingsModal
         open={paperOpen}

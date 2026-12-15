@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -63,6 +64,10 @@ PREDICATES: tuple[tuple[float, str], ...] = ((90, "A"), (80, "B"), (70, "C"))
 KKM_PREDICATE_A_OFFSET = 10.0
 KKM_PREDICATE_B_OFFSET = 0.0
 KKM_PREDICATE_C_OFFSET = -10.0
+# When an interval length is provided, the subject uses the KKM interval rule:
+# D < KKM, C <= KKM + PI, B <= KKM + 2*PI, A above that. The two boundaries are
+# rounded to whole numbers using half-up rounding.
+KKM_INTERVAL_ROUNDING = "INTEGER_HALF_UP"
 
 # The assets contain four byte-identical Cambria regular files. The reports are
 # rendered on the Linux server, so use the Linux copy. There is no bold face:
@@ -144,29 +149,70 @@ def settings_grading_mode() -> GradingMode:
     return GradingMode.K13
 
 
-def predicate_for(score: float | None, kkm: float | None = None) -> str | None:
+def _interval_decimal(value: float) -> Decimal:
+    return Decimal(str(value)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _round_interval_boundary(value: Decimal) -> int:
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def interval_boundaries(
+    kkm: float, interval_length: float
+) -> tuple[int, int]:
+    """Return the rounded C/B and B/A boundaries for a KKM interval rule."""
+
+    kkm_value = _interval_decimal(kkm)
+    interval = _interval_decimal(interval_length)
+    return (
+        _round_interval_boundary(kkm_value + interval),
+        _round_interval_boundary(kkm_value + interval * 2),
+    )
+
+
+def predicate_for(
+    score: float | None,
+    kkm: float | None = None,
+    interval_length: float | None = None,
+) -> str | None:
     """Return the report-card predicate for a score.
 
-    With a KKM, the letter grade is relative to the subject's minimum mastery
-    criterion (A >= KKM + 10, B >= KKM, C >= KKM - 10). Without a KKM, keep the
-    legacy fixed thresholds so K13/Merdeka cards without a default KKM still
-    produce a grade.
+    Without an interval length, keep the legacy KKM-relative rule (A >= KKM +
+    10, B >= KKM, C >= KKM - 10). With one, use D < KKM, C <= KKM + PI,
+    B <= KKM + 2*PI, otherwise A, rounding the two derived boundaries to whole
+    numbers. Without a KKM, keep the legacy fixed thresholds so K13/Merdeka
+    cards without a default KKM still produce a grade.
     """
 
     if score is None:
         return None
-    score_value = float(score)
-    if kkm is not None:
-        kkm_value = float(kkm)
-        if score_value >= kkm_value + KKM_PREDICATE_A_OFFSET:
-            return "A"
-        if score_value >= kkm_value + KKM_PREDICATE_B_OFFSET:
+    score_value = Decimal(str(score))
+    if kkm is not None and interval_length is not None and interval_length > 0:
+        kkm_value = _interval_decimal(kkm)
+        interval = _interval_decimal(interval_length)
+        first_boundary, second_boundary = interval_boundaries(kkm, interval_length)
+        if score_value < kkm_value:
+            return "D"
+        if score_value <= first_boundary:
+            return "C"
+        if score_value <= second_boundary:
             return "B"
-        if score_value >= kkm_value + KKM_PREDICATE_C_OFFSET:
+        return "A"
+    if kkm is not None:
+        score_number = float(score_value)
+        kkm_number = float(kkm)
+        if score_number >= kkm_number + KKM_PREDICATE_A_OFFSET:
+            return "A"
+        if score_number >= kkm_number + KKM_PREDICATE_B_OFFSET:
+            return "B"
+        if score_number >= kkm_number + KKM_PREDICATE_C_OFFSET:
             return "C"
         return "D"
+    score_number = float(score_value)
     for minimum, label in PREDICATES:
-        if score_value >= minimum:
+        if score_number >= minimum:
             return label
     return "D"
 
@@ -181,6 +227,7 @@ def compute_final_score(
     skills: float | None,
     final: float | None,
     kkm: float | None = None,
+    interval_length: float | None = None,
 ) -> tuple[float | None, str | None]:
     knowledge = _number(knowledge)
     skills = _number(skills)
@@ -200,7 +247,7 @@ def compute_final_score(
         computed = round(sum(components) / len(components), 2)
     else:
         computed = None
-    return computed, predicate_for(computed, kkm)
+    return computed, predicate_for(computed, kkm, interval_length)
 
 
 def get_expected_subjects(db: Session, academic_year_id, rombel_id) -> list[Subject]:
@@ -347,12 +394,18 @@ def update_card_subjects(
         ):
             continue
         resolved_kkm = item.kkm if item.kkm is not None else subject.default_kkm
+        resolved_interval_length = (
+            item.interval_length
+            if getattr(item, "interval_length", None) is not None
+            else subject.default_interval_length
+        )
         final, predicate = compute_final_score(
             card.grading_mode,
             item.knowledge_score,
             item.skills_score,
             item.final_score,
             resolved_kkm,
+            resolved_interval_length,
         )
         row = existing.pop(item.subject_id, None)
         if row is None:
@@ -365,6 +418,7 @@ def update_card_subjects(
         row.category = subject.category or "WAJIB"
         row.sort_order = effective_subject_sort_order(subject.sort_order)
         row.kkm = resolved_kkm
+        row.interval_length = resolved_interval_length
         row.knowledge_score = item.knowledge_score
         row.skills_score = item.skills_score
         row.final_score = final
@@ -438,6 +492,7 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
             row.skills_score,
             row.final_score,
             row.kkm,
+            row.interval_length,
         )
     # Snapshot the year paper so FINAL reprints do not change when settings do.
     from app.services.erapor_settings import paper_for_year

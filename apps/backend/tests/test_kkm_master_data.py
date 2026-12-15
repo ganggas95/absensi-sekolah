@@ -44,12 +44,27 @@ def test_kkm_master_data_fields_and_nis_uniqueness():
                 "category": "MULOK",
                 "sort_order": 12,
                 "default_kkm": 70,
+                "default_interval_length": 13.3,
             },
         )
         assert subject.status_code == 201
         assert subject.json()["category"] == "MULOK"
         assert subject.json()["sort_order"] == 12
         assert subject.json()["default_kkm"] == 70
+        assert subject.json()["default_interval_length"] == 13.3
+
+        updated = client.put(
+            f"/api/v1/management/subjects/{subject.json()['id']}",
+            json={"default_interval_length": 10.25},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["default_interval_length"] == 10.25
+        for invalid_interval in (0, 100.01, 13.333):
+            rejected = client.put(
+                f"/api/v1/management/subjects/{subject.json()['id']}",
+                json={"default_interval_length": invalid_interval},
+            )
+            assert rejected.status_code == 422
 
         rombel = client.post(
             "/api/v1/management/rombels",

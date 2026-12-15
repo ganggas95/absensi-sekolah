@@ -20,7 +20,8 @@
 | Endpoint `GET /erapor/context` | **Selesai** |
 | Endpoint nilai scoped (`/subjects`, `/grades`, `/overview`) | **Selesai** |
 | Halaman web Input Nilai untuk Guru | **Selesai** |
-| Finalisasi, catatan wali kelas, kehadiran, ekstrakurikuler, PDF | **Web Admin** — bukan fitur mobile |
+| Finalisasi, ekstrakurikuler, batch PDF | **Web Admin** — bukan fitur mobile |
+| Catatan, kehadiran, kepribadian, dan review rapor wali kelas | **Web Rekap Wali Kelas** — tersedia untuk guru yang ditugaskan sebagai wali kelas; bukan fitur aplikasi mobile |
 | Pengaturan kertas/PDF rapor | **Web Admin** — bukan fitur mobile |
 | Aplikasi mobile Guru | **Belum** — ruang lingkup PRD ini |
 | Migrasi database baru | **Tidak ada** |
@@ -444,7 +445,7 @@ Tidak perlu menambahkan fitur e-Rapor ke layar absensi. Navigasi tetap sederhana
 | BR-05 | Jika mapel diampu tidak punya jadwal KBM sama sekali pada tahun ajaran, semua rombel tahun itu dibuka untuk mapel tersebut. |
 | BR-06 | Jika mapel sudah dijadwalkan (termasuk oleh guru lain), guru tanpa pair jadwal tidak mendapat akses. |
 | BR-07 | Peran gabungan = union scope; tidak ada mode terpisah. |
-| BR-08 | Finalisasi, reopen, catatan wali, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin/web. |
+| BR-08 | Pada aplikasi mobile, finalisasi, reopen, catatan wali, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin/web. Web memiliki halaman Rekap Wali Kelas terpisah untuk guru yang menjadi wali kelas. |
 | BR-09 | Nilai 0–100, maksimal 2 desimal; nilai akhir/predikat dihitung server. Predikat: A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10; fallback 90/80/70 bila KKM kosong. |
 | BR-10 | Mode KKM mengirim satu `kkm` per mapel/kelas; mobile tidak mengirim KKM per siswa. |
 | BR-11 | Entries yang tidak dikirim tidak berubah; entries dengan nilai/deskripsi null menghapus baris mapel bila semuanya kosong. |
@@ -665,9 +666,10 @@ Response `200`:
 | `GET/PUT /erapor/paper-settings` | Pengaturan kertas Admin/web |
 | `GET /erapor/cards*` | Editor/daftar rapor lengkap Admin |
 | `PUT/DELETE /erapor/cards/{student_id}` | Catatan wali, kehadiran, ekstrakurikuler Admin |
+| `/erapor/cards/{student_id}/pdf` | Review/unduh PDF dilakukan di halaman web (termasuk modal Review Rapor wali kelas); mobile tidak menyediakan PDF |
+| `/erapor/homeroom/*` | Rekap wali kelas di halaman web; tidak diperlukan oleh aplikasi mobile |
 | `POST /erapor/cards/{student_id}/finalize` | Finalisasi Admin |
 | `POST /erapor/cards/{student_id}/reopen` | Reopen Admin |
-| `GET /erapor/cards/{student_id}/pdf` | PDF Admin |
 | `POST /erapor/batch-pdf` | Batch PDF Admin |
 | `/management/*` | Master data Admin; mobile hanya memakai `/erapor/*` |
 

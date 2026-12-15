@@ -48,3 +48,54 @@ def test_compute_final_score_uses_kkm_for_all_modes():
         82.5,
         "B",
     )
+
+
+def test_interval_boundaries_round_half_up_to_whole_numbers():
+    from app.services.report_cards import interval_boundaries
+
+    assert interval_boundaries(60, 13.3) == (73, 87)
+    assert interval_boundaries(60, 10.25) == (70, 81)
+    assert interval_boundaries(60.25, 13.25) == (74, 87)
+
+
+def test_interval_predicate_matches_the_printed_scale():
+    # KKM 60 and interval 13.3 -> C 60..73, B >73..87, A >87..100.
+    assert predicate_for(59.99, 60, 13.3) == "D"
+    assert predicate_for(60, 60, 13.3) == "C"
+    assert predicate_for(73, 60, 13.3) == "C"
+    assert predicate_for(73.01, 60, 13.3) == "B"
+    assert predicate_for(87, 60, 13.3) == "B"
+    assert predicate_for(87.01, 60, 13.3) == "A"
+    assert predicate_for(100, 60, 13.3) == "A"
+
+
+def test_interval_predicate_without_interval_keeps_the_legacy_kkm_rule():
+    assert predicate_for(80, 70) == "A"
+    assert predicate_for(70, 70) == "B"
+    assert predicate_for(60, 70) == "C"
+    assert predicate_for(59.99, 70) == "D"
+
+
+def test_interval_predicate_ignores_interval_without_kkm():
+    assert predicate_for(90, None, 13.3) == "A"
+    assert predicate_for(69.99, None, 13.3) == "D"
+
+
+def test_interval_predicate_clips_unreachable_bands():
+    assert predicate_for(100, 99, 5) == "C"
+    assert predicate_for(98.99, 99, 5) == "D"
+
+
+def test_compute_final_score_uses_interval_in_all_modes():
+    assert compute_final_score(
+        GradingMode.KKM, None, None, 73, 60, 13.3
+    ) == (73, "C")
+    assert compute_final_score(
+        GradingMode.KKM, None, None, 74, 60, 13.3
+    ) == (74, "B")
+    assert compute_final_score(
+        GradingMode.K13, 80, 90, None, 60, 13.3
+    ) == (85, "B")
+    assert compute_final_score(
+        GradingMode.MERDEKA, None, None, 87.01, 60, 13.3
+    ) == (87.01, "A")

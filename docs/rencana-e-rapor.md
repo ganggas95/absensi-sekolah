@@ -1,6 +1,6 @@
 # Rencana Feature E-Rapor (Input Nilai oleh Admin dan Guru)
 
-**Status: MVP IMPLEMENTED + GURU SCOPED** — backend dan frontend admin sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Input nilai oleh **guru** sudah ditambahkan dengan scope wali kelas/guru mapel tanpa migrasi baru. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, portal orang tua) masih di luar MVP. Finalisasi tetap dilakukan oleh Admin.
+**Status: MVP IMPLEMENTED + GURU SCOPED + REKAP WALI KELAS** — backend dan frontend admin sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Input nilai oleh **guru** sudah ditambahkan dengan scope wali kelas/guru mapel tanpa migrasi baru. Wali kelas juga dapat mengisi kehadiran, kepribadian, dan catatan melalui halaman **Rekap Wali Kelas** hanya untuk kelas yang ditugaskan sebagai wali, serta me-review PDF rapor sebelum finalisasi. Admin dapat memakai modal review yang sama. Rekap kehadiran masih manual. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, portal orang tua) masih di luar MVP. Finalisasi tetap dilakukan oleh Admin.
 
 **Tanggal disusun:** 2 Desember 2026
 **Pembaruan:** Master **Ekstrakurikuler per tahun ajaran**, tempat rapor global, nama orang tua dari data siswa, dan tanggal rapor dari finalisasi ditambahkan melalui migrasi `0016_ekstrakurikuler`. Template **KKM** satu halaman (A4/F4 sesuai pengaturan kertas; sesuai rapor sekolah: yayasan/akreditasi, NIS, kelas, KKM, nilai angka/huruf, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, kepribadian, absensi, tanda tangan) ditambahkan melalui migrasi `0015_kkm_rapor`. Mode K13/Merdeka tetap tersedia. PRD mobile Guru tersedia di [PRD Input Nilai E-Rapor Mobile](prd-erapor-guru-mobile.md).
@@ -107,7 +107,7 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 
 ### 4.2 Di luar cakupan MVP
 
-- Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, dan PDF oleh guru (semuanya tetap Admin). Input nilai guru sendiri sudah termasuk scope §4.5.
+- Finalisasi, reopen, ekstrakurikuler, dan PDF batch oleh guru (semuanya tetap Admin). Input nilai guru sendiri sudah termasuk scope §4.5; wali kelas dapat mengisi kehadiran, kepribadian, dan catatan serta me-review PDF rapor kelasnya sebelum finalisasi. PDF tunggal dipakai oleh modal review dan tombol unduh; wali kelas hanya dapat mengakses rapor kelasnya sendiri.
 - Portal siswa/orang tua dan login siswa.
 - Nilai sikap/spiritual/sosial, P5, ekstrakurikuler, ranking, dan rekap lintas semester.
 - Rekap kehadiran otomatis dari `daily_attendances` (butuh definisi rentang semester).
@@ -130,7 +130,7 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 8. **Sekolah satu kurikulum utama**, tetapi mode penilaian disimpan per rapor agar histori aman. Default dari `REPORT_GRADING_MODE`.
 9. **PDF adalah dokumen resmi.** Data sekolah (nama, alamat, kota, NPSN, logo) diambil dari fitur **Konfigurasi Sekolah**; fallback ke aset/default bila belum diisi. Kepala sekolah diambil dari riwayat berdasarkan `report_date` dan disimpan sebagai snapshot di rapor. Lihat `docs/rencana-konfigurasi-sekolah.md`.
 10. **Pengaturan E-Rapor per tahun ajaran.** Ukuran kertas, margin, dan mode rapor disimpan di `erapor_settings` (satu baris per tahun ajaran) dan diatur lewat sub-menu **Pengaturan E-Rapor**. Menerapkan pengaturan mengubah seluruh rapor `DRAFT` pada tahun itu; rapor `FINAL` tidak diubah dan memakai snapshot kertas/margin saat finalisasi. Mode dikunci per tahun (bukan per kartu). Setiap perubahan menghasilkan audit log, dan tahun ajaran baru mewarisi pengaturan tahun sebelumnya.
-11. **Admin penuh, guru ter-scope.** Admin memakai `require_admin` untuk seluruh endpoint. Guru memakai `GET /erapor/context` dan scope dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan `schedule_events` KBM. Finalisasi, reopen, catatan wali kelas, kehadiran, ekstrakurikuler, PDF, dan pengaturan kertas tetap Admin-only.
+11. **Admin penuh, guru ter-scope.** Admin memakai `require_admin` untuk seluruh endpoint. Input nilai guru memakai `GET /erapor/context` dan scope dari `teacher_subjects`, `rombels.homeroom_teacher_id`, dan `schedule_events` KBM. Rekap kehadiran, kepribadian, dan catatan wali kelas memakai `/erapor/homeroom/*`: guru non-admin hanya mendapat kelas dengan `rombels.homeroom_teacher_id` miliknya, tanpa bergantung pada penugasan mapel. Finalisasi, reopen, ekstrakurikuler, PDF batch, dan pengaturan kertas tetap Admin-only; PDF tunggal dapat diakses wali kelas untuk kelasnya.
 11. **Batch PDF maksimum 500 rapor** untuk membatasi memori dan waktu proses.
 12. **Tidak ada penghapusan data permanen** kecuali rapor `DRAFT`; siswa/mapel dinonaktifkan, bukan dihapus, sehingga FK `RESTRICT` aman untuk histori.
 
@@ -163,7 +163,9 @@ Guru harus memiliki profil `Teacher` aktif. Scope diturunkan dari data yang suda
 - **Kelas guru mapel** dari `schedule_events` bertipe KBM, termasuk `additional_rombels`: guru hanya mengisi kelas tempat ia dijadwalkan untuk mapel tersebut.
 - **Fallback**: bila suatu mapel yang di-assign belum punya jadwal KBM sama sekali pada tahun ajaran itu, semua rombel tahun tersebut dibuka untuk mapel itu. Jika mapel sudah dijadwalkan (termasuk oleh guru lain), guru yang tidak punya pair jadwal tidak mendapat akses.
 - **Peran gabungan**: gabungan otomatis, tanpa mode ganda. Di kelas wali, semua mapel tersedia; di kelas lain, hanya mapel yang diampu menurut aturan jadwal/fallback.
-- **Yang tetap Admin**: finalisasi, buka kembali, catatan wali kelas, kehadiran, ekstrakurikuler, PDF satuan/batch, dan pengaturan kertas.
+- **Rekap wali kelas**: kehadiran, kepribadian (pilihan Sangat Baik/Baik/Cukup/Kurang), dan catatan diisi melalui `/erapor/homeroom/*` hanya untuk kelas dengan `rombels.homeroom_teacher_id` milik guru tersebut. Admin tetap dapat mengakses semua kelas.
+- **Review rapor**: wali kelas dan admin dapat membuka modal Review Rapor yang merender PDF tanpa mengunduh lebih dulu, lalu mengunduh dari modal. Wali kelas dibatasi ke rapor kelasnya; PDF batch tetap Admin.
+- **Yang tetap Admin**: finalisasi, buka kembali, ekstrakurikuler, PDF batch, dan pengaturan kertas.
 
 ---
 
