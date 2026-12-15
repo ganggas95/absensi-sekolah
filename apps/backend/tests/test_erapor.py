@@ -1,4 +1,5 @@
 from datetime import date, time
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -49,6 +50,9 @@ from app.services.report_cards import (
     KKM_GRADE_WIDTHS,
     MERDEKA_GRADE_HEADERS,
     MERDEKA_GRADE_WIDTHS,
+    _kkm_page_two,
+    _kkm_styles,
+    _kkm_subject_row,
     create_report_card_pdf,
     register_report_card_fonts,
     resolve_headmaster_name,
@@ -1046,6 +1050,63 @@ def test_kkm_nilai_huruf_column_is_wide_enough_for_one_line():
     for score in range(0, 101):
         words = score_to_words(score)
         assert stringWidth(words, CAMBRIA_FONT, KKM_BODY_FONT_SIZE) <= available
+
+
+def test_kkm_decimal_score_words_stay_inside_huruf_column():
+    register_report_card_fonts()
+    available = KKM_GRADE_WIDTHS[4] - 5 * mm
+    card = _full_kkm_card(None)
+    subject = card.subjects[0]
+    styles = _kkm_styles()
+
+    for score in (85.60, 70.50):
+        subject.final_score = score
+        cell = _kkm_subject_row("1", subject, styles)[4]
+        assert isinstance(cell, Paragraph)
+        width, height = cell.wrap(available, 1000)
+        assert width <= available
+        assert height <= KKM_BODY_LEADING * 1.1
+
+    for score in (89.99, 99.99):
+        subject.final_score = score
+        cell = _kkm_subject_row("1", subject, styles)[4]
+        assert isinstance(cell, Paragraph)
+        width, height = cell.wrap(available, 1000)
+        assert width <= available
+        assert height > KKM_BODY_LEADING * 1.1
+
+
+def test_kkm_notes_are_bold_and_prominent():
+    styles = _kkm_styles()
+    card = _full_kkm_card(None)
+    card.homeroom_notes = "Tingkatkan <prestasi> & rajin"
+    branding = SchoolBranding(
+        name="SMP Islam Bina Cendekia Aqwam",
+        short_name="SMPI",
+        foundation_name=None,
+        accreditation_status=None,
+        accreditation_number=None,
+        website=None,
+        email=None,
+        phone=None,
+        report_place=None,
+        address=None,
+        city=None,
+        npsn=None,
+        logo_url=None,
+        logo_path=Path(),
+    )
+
+    notes_box = _kkm_page_two(card, branding, None, styles)[0]
+    label = notes_box._cellvalues[0][0]
+    body = notes_box._cellvalues[1][0]
+    assert isinstance(label, Paragraph)
+    assert isinstance(body, Paragraph)
+    assert label.style.fontName == CAMBRIA_BOLD_FONT
+    assert body.style.fontName == CAMBRIA_BOLD_FONT
+    assert label.style.fontSize > KKM_BODY_FONT_SIZE
+    assert body.style.fontSize > label.style.fontSize
+    assert body.getPlainText() == "Tingkatkan <prestasi> & rajin"
 
 
 def test_kkm_subject_column_fits_long_names_on_one_line():

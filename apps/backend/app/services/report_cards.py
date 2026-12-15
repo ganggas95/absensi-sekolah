@@ -1044,12 +1044,12 @@ KKM_BODY_FONT_SIZE = 7.2
 KKM_BODY_LEADING = 8.5
 KKM_GRADE_WIDTHS = (
     7 * mm,
-    56 * mm,
+    55 * mm,
     10 * mm,
     12 * mm,
-    33 * mm,
+    42 * mm,
     17 * mm,
-    45 * mm,
+    37 * mm,
 )
 
 
@@ -1116,6 +1116,30 @@ def _kkm_styles() -> dict[str, ParagraphStyle]:
                 fontName=CAMBRIA_FONT,
                 fontSize=KKM_BODY_FONT_SIZE,
                 leading=KKM_BODY_LEADING,
+                splitLongWords=1,
+            ),
+            "kkm_score_words": ParagraphStyle(
+                "kkm_score_words",
+                parent=base["Normal"],
+                fontName=CAMBRIA_FONT,
+                fontSize=KKM_BODY_FONT_SIZE,
+                leading=KKM_BODY_LEADING,
+                alignment=1,
+                splitLongWords=1,
+            ),
+            "kkm_notes_label": ParagraphStyle(
+                "kkm_notes_label",
+                parent=base["Normal"],
+                fontName=CAMBRIA_BOLD_FONT,
+                fontSize=8.5,
+                leading=10.5,
+            ),
+            "kkm_notes_body": ParagraphStyle(
+                "kkm_notes_body",
+                parent=base["Normal"],
+                fontName=CAMBRIA_BOLD_FONT,
+                fontSize=10,
+                leading=12.5,
                 splitLongWords=1,
             ),
             "kkm_th": ParagraphStyle(
@@ -1278,7 +1302,7 @@ def _kkm_subject_row(
         Paragraph(escape(subject.subject_name), styles["kkm_cell"]),
         kkm,
         final,
-        words,
+        Paragraph(escape(words), styles["kkm_score_words"]),
         subject.predicate or "-",
         Paragraph(escape(description), styles["kkm_desc"]),
     ]
@@ -1599,11 +1623,12 @@ def _kkm_page_two(
     headmaster_name: str | None,
     styles: dict[str, ParagraphStyle],
 ) -> list[object]:
-    notes = Paragraph(
-        f"<b>CATATAN WALI KELAS</b><br/>{escape(card.homeroom_notes or '-')}",
-        styles["kkm_cell"],
+    notes_label = Paragraph("CATATAN WALI KELAS", styles["kkm_notes_label"])
+    notes_body = Paragraph(
+        escape(card.homeroom_notes or "-"),
+        styles["kkm_notes_body"],
     )
-    notes_box = Table([[notes]], colWidths=[180 * mm])
+    notes_box = Table([[notes_label], [notes_body]], colWidths=[180 * mm])
     notes_box.setStyle(
         TableStyle(
             [
@@ -1613,8 +1638,10 @@ def _kkm_page_two(
                 ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f7faf8")),
                 ("LEFTPADDING", (0, 0), (-1, -1), 6),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, 0), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 1),
+                ("TOPPADDING", (0, 1), (-1, 1), 1),
+                ("BOTTOMPADDING", (0, 1), (-1, 1), 4),
             ]
         )
     )
