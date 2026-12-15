@@ -148,6 +148,26 @@ export type ReportCardSummary = {
   updated_at: string | null;
 };
 
+export type SubjectInputProgress = {
+  completed: number;
+  total: number;
+  percentage: number | null;
+  missing_subjects: string[];
+};
+
+export type RaporRosterStudent = {
+  student_id: string;
+  student_name: string;
+  nisn: string | null;
+  card: ReportCardSummary | null;
+  progress: SubjectInputProgress;
+};
+
+export type RaporRoster = {
+  items: RaporRosterStudent[];
+  total: number;
+};
+
 export type SubjectOption = {
   id: string;
   code: string;

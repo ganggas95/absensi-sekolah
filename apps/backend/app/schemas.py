@@ -1065,6 +1065,26 @@ class ReportCardSummary(BaseModel):
     updated_at: datetime | None = None
 
 
+class SubjectInputProgress(BaseModel):
+    completed: int
+    total: int
+    percentage: int | None = None
+    missing_subjects: list[str] = Field(default_factory=list)
+
+
+class ERaporRosterStudent(BaseModel):
+    student_id: uuid.UUID
+    student_name: str
+    nisn: str | None = None
+    card: ReportCardSummary | None = None
+    progress: SubjectInputProgress
+
+
+class ERaporRosterOut(BaseModel):
+    items: list[ERaporRosterStudent]
+    total: int
+
+
 class GradeMatrixStudent(BaseModel):
     student_id: uuid.UUID
     full_name: str

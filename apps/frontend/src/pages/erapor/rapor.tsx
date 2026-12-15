@@ -15,6 +15,7 @@ import AdminLayout from "../../components/AdminLayout";
 import ModalDialog from "../../components/ModalDialog";
 import PaperSettingsModal from "../../components/erapor/PaperSettingsModal";
 import ReportReviewModal from "../../components/erapor/ReportReviewModal";
+import SubjectProgressCell from "../../components/erapor/SubjectProgressCell";
 import Toast from "../../components/Toast";
 import {
   PERSONALITY_OPTIONS,
@@ -27,8 +28,8 @@ import type {
   Extracurricular,
   GradingMode,
   MasterExtracurricular,
+  RaporRoster,
   ReportCard,
-  ReportCardSummary,
   ReportPaperSettings,
   ReportPaperSettingsInput,
   Rombel,
@@ -209,22 +210,22 @@ export default function ERaporCardsPage() {
           params: { rombel_id: rombelId, limit: 100 },
         })
       ).data,
-    enabled: Boolean(rombelId),
+    enabled: Boolean(editorOpen && rombelId),
   });
-  const cards = useQuery<{ items: ReportCardSummary[]; total: number }>({
-    queryKey: ["erapor", "cards", academicYearId, semester, rombelId],
+  const roster = useQuery<RaporRoster>({
+    queryKey: ["erapor", "rapor-roster", academicYearId, semester, rombelId],
     queryFn: async () =>
       (
-        await api.get("/erapor/cards", {
+        await api.get("/erapor/rapor/students", {
           params: {
             academic_year_id: academicYearId,
             semester,
             rombel_id: rombelId,
-            limit: 100,
           },
         })
       ).data,
-    enabled: Boolean(academicYearId && semester && rombelId),
+    enabled: Boolean(!editorOpen && academicYearId && semester && rombelId),
+    staleTime: 30_000,
   });
   const subjectOptions = useQuery<SubjectOption[]>({
     queryKey: ["erapor", "subjects", academicYearId, rombelId, semester],
@@ -238,7 +239,7 @@ export default function ERaporCardsPage() {
           },
         })
       ).data,
-    enabled: Boolean(academicYearId && rombelId),
+    enabled: Boolean(editorOpen && academicYearId && rombelId),
   });
   const cardQuery = useQuery<ReportCard>({
     queryKey: ["erapor", "card", studentId, academicYearId, semester],
@@ -259,7 +260,7 @@ export default function ERaporCardsPage() {
           params: { academic_year_id: academicYearId, page: 1, limit: 100 },
         })
       ).data,
-    enabled: Boolean(academicYearId),
+    enabled: Boolean(editorOpen && academicYearId),
   });
   const cardNotFound =
     cardQuery.isError && (cardQuery.error as { response?: { status?: number } })?.response?.status === 404;
@@ -342,23 +343,17 @@ export default function ERaporCardsPage() {
       }`
     : "Kertas: -";
 
-  const cardsByStudent = useMemo(
-    () => new Map((cards.data?.items || []).map((card) => [card.student_id, card])),
-    [cards.data],
-  );
-
   const visibleStudents = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return (students.data || []).filter((student) => {
+    return (roster.data?.items || []).filter((student) => {
       if (needle) {
-        const haystack = `${student.full_name} ${student.nisn || ""}`.toLowerCase();
+        const haystack = `${student.student_name} ${student.nisn || ""}`.toLowerCase();
         if (!haystack.includes(needle)) return false;
       }
-      const card = cardsByStudent.get(student.id);
-      if (statusFilter && card?.status !== statusFilter) return false;
+      if (statusFilter && student.card?.status !== statusFilter) return false;
       return true;
     });
-  }, [students.data, cardsByStudent, search, statusFilter]);
+  }, [roster.data, search, statusFilter]);
 
   const savePaper = useMutation({
     mutationFn: async (input: ReportPaperSettingsInput) =>
@@ -726,26 +721,31 @@ export default function ERaporCardsPage() {
                     <th>Nama</th>
                     <th>NISN</th>
                     <th>Rata-rata</th>
-                    <th>Mapel</th>
+                    <th>Progres Nilai</th>
                     <th>Status</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleStudents.map((student) => {
-                    const card = cardsByStudent.get(student.id);
+                    const card = student.card;
                     return (
-                      <tr key={student.id}>
-                        <td data-label="Nama">{student.full_name}</td>
+                      <tr key={student.student_id}>
+                        <td data-label="Nama">{student.student_name}</td>
                         <td data-label="NISN">{student.nisn || "-"}</td>
                         <td data-label="Rata-rata">{card?.average_score ?? "-"}</td>
-                        <td data-label="Mapel">{card?.subject_count ?? 0}</td>
+                        <td data-label="Progres Nilai">
+                          <SubjectProgressCell
+                            progress={student.progress}
+                            studentName={student.student_name}
+                          />
+                        </td>
                         <td data-label="Status">{card?.status || "BELUM ADA"}</td>
                         <td data-label="Aksi">
                           <button
                             type="button"
                             className="button-with-icon"
-                            onClick={() => openStudent(student.id)}
+                            onClick={() => openStudent(student.student_id)}
                           >
                             Buka
                           </button>
@@ -755,7 +755,18 @@ export default function ERaporCardsPage() {
                   })}
                 </tbody>
               </table>
-              {!visibleStudents.length && (
+              {roster.isLoading && (
+                <p className="muted">Memuat daftar siswa...</p>
+              )}
+              {roster.isError && (
+                <div className="erapor-roster-feedback" role="alert">
+                  <span>Daftar siswa dan progres nilai gagal dimuat.</span>
+                  <button type="button" onClick={() => roster.refetch()}>
+                    Coba lagi
+                  </button>
+                </div>
+              )}
+              {roster.isSuccess && !visibleStudents.length && (
                 <p className="muted">Tidak ada siswa yang sesuai filter.</p>
               )}
             </div>

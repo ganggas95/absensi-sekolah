@@ -1049,3 +1049,110 @@
         justify-self: stretch;
     }
 }
+
+.subject-progress-trigger {
+    display: grid;
+    gap: 5px;
+    width: 100%;
+    min-width: 108px;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.subject-progress-trigger:hover,
+.subject-progress-trigger:focus-visible {
+    background: #f3f6fb;
+}
+
+.subject-progress-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.subject-progress-summary strong {
+    font-size: 14px;
+}
+
+.subject-progress-fraction {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.subject-progress-track {
+    display: block;
+    width: 100%;
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e5eaf3;
+}
+
+.subject-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--blue);
+}
+
+.subject-progress-fill.complete {
+    background: var(--success);
+}
+
+.subject-progress-popover {
+    position: fixed;
+    z-index: 1200;
+    max-height: min(260px, calc(100vh - 24px));
+    overflow-y: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 12px 32px rgba(22, 33, 59, 0.18);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: left;
+}
+
+.subject-progress-popover strong {
+    display: block;
+    font-size: 13px;
+}
+
+.subject-progress-popover p {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+
+.subject-progress-popover ul {
+    display: grid;
+    gap: 3px;
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: var(--ink);
+}
+
+.subject-progress-popover li {
+    overflow-wrap: anywhere;
+}
+
+.erapor-roster-feedback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 16px 8px;
+    color: var(--muted);
+}
+
+.erapor-roster-feedback button {
+    min-height: 44px;
+}

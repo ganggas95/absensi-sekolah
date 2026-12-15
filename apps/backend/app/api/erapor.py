@@ -36,6 +36,8 @@ from app.schemas import (
     ERaporOverview,
     ERaporProfile,
     ERaporRombelOption,
+    ERaporRosterOut,
+    ERaporRosterStudent,
     ERaporSettingsAuditOut,
     ERaporSettingsOut,
     ERaporSettingsPreviewOut,
@@ -51,6 +53,7 @@ from app.schemas import (
     PredicateRule,
     PredicateThreshold,
     ReportPaperSettingsUpdate,
+    SubjectInputProgress,
     SubjectOption,
 )
 from app.services.report_cards import (
@@ -70,6 +73,7 @@ from app.services.report_cards import (
     homeroom_details,
     resolve_headmaster_name,
     serialize_card_summary,
+    subject_input_progress,
     update_card_extracurriculars,
     update_card_subjects,
 )
@@ -970,6 +974,57 @@ def list_cards(
         page=page,
         limit=limit,
     )
+
+
+@router.get("/rapor/students", response_model=ERaporRosterOut)
+def list_rapor_students(
+    academic_year_id: UUID,
+    semester: Semester,
+    rombel_id: UUID,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    _validate_context(db, academic_year_id, rombel_id)
+    students = (
+        db.query(Student)
+        .filter(Student.rombel_id == rombel_id, Student.is_active.is_(True))
+        .order_by(Student.full_name, Student.id)
+        .all()
+    )
+    cards_by_student = {}
+    if students:
+        cards = (
+            db.query(ReportCard)
+            .options(selectinload(ReportCard.subjects))
+            .filter(
+                ReportCard.academic_year_id == academic_year_id,
+                ReportCard.semester == semester,
+                ReportCard.rombel_id == rombel_id,
+                ReportCard.student_id.in_([student.id for student in students]),
+            )
+            .all()
+        )
+        cards_by_student = {card.student_id: card for card in cards}
+    expected_subjects = get_expected_subjects(db, academic_year_id, rombel_id)
+    rows = []
+    for student in students:
+        card = cards_by_student.get(student.id)
+        rows.append(
+            ERaporRosterStudent(
+                student_id=student.id,
+                student_name=student.full_name,
+                nisn=student.nisn,
+                card=(
+                    ReportCardSummary(**serialize_card_summary(card))
+                    if card is not None
+                    else None
+                ),
+                progress=SubjectInputProgress(
+                    **subject_input_progress(card, expected_subjects)
+                ),
+            )
+        )
+    return ERaporRosterOut(items=rows, total=len(rows))
 
 
 @router.get("/cards/{student_id}", response_model=ReportCardOut)

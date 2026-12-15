@@ -268,6 +268,35 @@ def get_expected_subjects(db: Session, academic_year_id, rombel_id) -> list[Subj
     )
 
 
+def subject_input_progress(
+    card: ReportCard | None, expected_subjects: list[Subject]
+) -> dict:
+    """Report which report-card subjects still lack a final score.
+
+    Required subjects are the scheduled KBM subjects for the class plus any
+    subject already present on the student's card. A final score of 0 counts as
+    filled. Callers should load the card's subjects up front to avoid N+1 reads.
+    """
+    names = {subject.id: subject.name for subject in expected_subjects}
+    completed_ids: set = set()
+    if card is not None:
+        for row in card.subjects:
+            names[row.subject_id] = row.subject_name
+            if row.final_score is not None:
+                completed_ids.add(row.subject_id)
+    missing = [
+        name for subject_id, name in names.items() if subject_id not in completed_ids
+    ]
+    total = len(names)
+    completed = total - len(missing)
+    return {
+        "completed": completed,
+        "total": total,
+        "percentage": (completed * 100) // total if total else None,
+        "missing_subjects": missing,
+    }
+
+
 def get_graded_subject_ids(
     db: Session, academic_year_id, semester: Semester, rombel_id
 ) -> set:
