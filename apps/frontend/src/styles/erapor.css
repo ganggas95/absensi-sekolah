@@ -1156,3 +1156,68 @@
 .erapor-roster-feedback button {
     min-height: 44px;
 }
+
+.erapor-recent-hint {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.erapor-recent-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 8px;
+}
+
+.erapor-recent-item {
+    display: grid;
+    gap: 3px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fbfcfe;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.erapor-recent-item:hover,
+.erapor-recent-item:focus-visible {
+    border-color: var(--blue);
+    background: #f3f6ff;
+}
+
+.erapor-recent-item strong {
+    font-size: 13px;
+}
+
+.erapor-recent-item span,
+.erapor-recent-item small {
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.erapor-empty-values {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    border-left: 3px solid #d9a441;
+    border-radius: 6px;
+    background: #fffaf0;
+    color: #75530f;
+    font-size: 12px;
+}
+
+.erapor-empty-values button {
+    min-height: 44px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--blue);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}

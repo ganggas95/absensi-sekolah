@@ -181,6 +181,22 @@ export type SubjectOption = {
   has_grades: boolean;
 };
 
+export type ERaporGradeContext = {
+  academic_year_id: string;
+  academic_year_name: string;
+  semester: Semester;
+  rombel_id: string;
+  rombel_name: string;
+  subject_id: string;
+  subject_name: string;
+  graded_students: number;
+  last_updated_at: string | null;
+};
+
+export type ERaporGradeContexts = {
+  items: ERaporGradeContext[];
+};
+
 export type GradeMatrixStudent = {
   student_id: string;
   full_name: string;

@@ -301,6 +301,80 @@ def test_combined_teacher_gets_homeroom_and_scheduled_scope(erapo_teacher_app):
     assert forbidden.status_code == 403
 
 
+def test_admin_reads_teacher_grades_and_recent_contexts(erapo_teacher_app):
+    data = _build_fixture(erapo_teacher_app)
+    teacher = data["combined"].user
+    client = erapo_teacher_app.as_user(teacher)
+
+    saved = client.put(
+        "/api/v1/erapor/grades",
+        json=_grade_payload(
+            data["year"],
+            data["rombel_b"],
+            data["ips"],
+            data["students"][data["rombel_b"].id],
+        ),
+    )
+    assert saved.status_code == 200
+
+    admin_client = erapo_teacher_app.as_user(erapo_teacher_app.admin)
+    matrix = admin_client.get(
+        "/api/v1/erapor/grades",
+        params={
+            **_params(data["year"], data["rombel_b"]),
+            "subject_id": str(data["ips"].id),
+        },
+    )
+    assert matrix.status_code == 200
+    assert matrix.json()["students"][0]["final_score"] == 80
+
+    recent = admin_client.get("/api/v1/erapor/grade-contexts")
+    assert recent.status_code == 200
+    items = recent.json()["items"]
+    assert len(items) == 1
+    assert items[0]["academic_year_id"] == str(data["year"].id)
+    assert items[0]["rombel_id"] == str(data["rombel_b"].id)
+    assert items[0]["subject_id"] == str(data["ips"].id)
+    assert items[0]["graded_students"] == 1
+    assert items[0]["last_updated_at"] is not None
+
+    teacher_client = erapo_teacher_app.as_user(teacher)
+    denied = teacher_client.get("/api/v1/erapor/grade-contexts")
+    assert denied.status_code == 403
+
+
+def test_recent_contexts_exclude_blank_and_inactive_students(erapo_teacher_app):
+    data = _build_fixture(erapo_teacher_app)
+    teacher = data["combined"].user
+    student = data["students"][data["rombel_b"].id]
+    client = erapo_teacher_app.as_user(teacher)
+    saved = client.put(
+        "/api/v1/erapor/grades",
+        json=_grade_payload(data["year"], data["rombel_b"], data["ips"], student),
+    )
+    assert saved.status_code == 200
+    comment_only = client.put(
+        "/api/v1/erapor/grades",
+        json={
+            **_params(data["year"], data["rombel_b"]),
+            "subject_id": str(data["math"].id),
+            "entries": [{"student_id": str(student.id), "description": "Catatan saja"}],
+        },
+    )
+    assert comment_only.status_code == 200
+
+    admin_client = erapo_teacher_app.as_user(erapo_teacher_app.admin)
+    recent = admin_client.get("/api/v1/erapor/grade-contexts")
+    assert recent.status_code == 200
+    assert len(recent.json()["items"]) == 1
+
+    student.is_active = False
+    erapo_teacher_app.session.commit()
+    recent_after = admin_client.get("/api/v1/erapor/grade-contexts")
+    assert recent_after.status_code == 200
+    assert recent_after.json()["items"] == []
+
+
 def test_subject_teacher_scope_includes_additional_rombels(erapo_teacher_app):
     data = _build_fixture(erapo_teacher_app)
     client = erapo_teacher_app.as_user(data["subject_teacher"].user)

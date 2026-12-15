@@ -30,6 +30,8 @@ from app.schemas import (
     BatchPdfRequest,
     ERaporContextOut,
     ERaporHomeroomContextOut,
+    ERaporGradeContext,
+    ERaporGradeContextOut,
     ERaporHomeroomRombel,
     ERaporHomeroomStudent,
     ERaporHomeroomUpdate,
@@ -712,6 +714,62 @@ def overview(
         subjects_with_grades=graded_subjects,
         expected_subjects=len(get_expected_subjects(db, academic_year_id, rombel_id)),
         last_updated=last_updated,
+    )
+
+
+@router.get("/grade-contexts", response_model=ERaporGradeContextOut)
+def recent_grade_contexts(
+    limit: int = Query(default=20, ge=1, le=100),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    last_updated = func.max(ReportCardSubject.updated_at).label("last_updated_at")
+    rows = (
+        db.query(
+            ReportCard.academic_year_id,
+            AcademicYear.year_name.label("academic_year_name"),
+            ReportCard.semester,
+            ReportCard.rombel_id,
+            Rombel.name.label("rombel_name"),
+            ReportCardSubject.subject_id,
+            Subject.name.label("subject_name"),
+            func.count(ReportCardSubject.id).label("graded_students"),
+            last_updated,
+        )
+        .select_from(ReportCardSubject)
+        .join(ReportCard, ReportCard.id == ReportCardSubject.report_card_id)
+        .join(Student, Student.id == ReportCard.student_id)
+        .join(AcademicYear, AcademicYear.id == ReportCard.academic_year_id)
+        .join(Rombel, Rombel.id == ReportCard.rombel_id)
+        .join(Subject, Subject.id == ReportCardSubject.subject_id)
+        .filter(
+            Student.is_active.is_(True),
+            or_(
+                ReportCardSubject.knowledge_score.is_not(None),
+                ReportCardSubject.skills_score.is_not(None),
+                ReportCardSubject.final_score.is_not(None),
+            ),
+        )
+        .group_by(
+            ReportCard.academic_year_id,
+            AcademicYear.year_name,
+            ReportCard.semester,
+            ReportCard.rombel_id,
+            Rombel.name,
+            ReportCardSubject.subject_id,
+            Subject.name,
+        )
+        .order_by(
+            last_updated.desc(),
+            AcademicYear.year_name.desc(),
+            Rombel.name,
+            Subject.name,
+        )
+        .limit(limit)
+        .all()
+    )
+    return ERaporGradeContextOut(
+        items=[ERaporGradeContext(**row._mapping) for row in rows]
     )
 
 

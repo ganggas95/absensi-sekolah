@@ -13,6 +13,8 @@ import {
 import { api } from "../services/api";
 import type {
   ERaporContext,
+  ERaporGradeContext,
+  ERaporGradeContexts,
   ERaporOverview,
   GradeMatrix,
   ReportStatus,
@@ -34,6 +36,34 @@ type GradeRow = {
   description: string;
 };
 
+type GradeDraft = {
+  key: string;
+  rows: GradeRow[];
+  kkmInput: string;
+  intervalInput: string;
+  dirty: boolean;
+};
+
+type SaveGradesVariables = {
+  key: string;
+  label: string;
+  body: {
+    academic_year_id: string;
+    semester: Semester;
+    rombel_id: string;
+    subject_id: string;
+    kkm?: number | null;
+    interval_length?: number | null;
+    entries: {
+      student_id: string;
+      knowledge_score?: number | null;
+      skills_score?: number | null;
+      final_score?: number | null;
+      description: string | null;
+    }[];
+  };
+};
+
 type ToastState = { title: string; message: string; variant: "success" | "error" };
 
 const semesters: { value: Semester; label: string }[] = [
@@ -52,6 +82,15 @@ function numberOrNull(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return Number(trimmed);
+}
+
+function formatUpdatedAt(value: string | null) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Makassar",
+  }).format(new Date(value));
 }
 
 function toRow(row: GradeMatrix["students"][number]): GradeRow {
@@ -76,9 +115,7 @@ export default function ERaporInputPage() {
   const [semester, setSemester] = useState<Semester>("GANJIL");
   const [rombelId, setRombelId] = useState("");
   const [subjectId, setSubjectId] = useState("");
-  const [kkmInput, setKkmInput] = useState("");
-  const [intervalInput, setIntervalInput] = useState("");
-  const [rows, setRows] = useState<GradeRow[]>([]);
+  const [draft, setDraft] = useState<GradeDraft | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const context = useQuery<ERaporContext>({
@@ -97,6 +134,10 @@ export default function ERaporInputPage() {
     () => rombels.filter((rombel) => rombel.academic_year_id === academicYearId),
     [rombels, academicYearId],
   );
+  const rombelReady =
+    context.isSuccess &&
+    Boolean(rombelId) &&
+    yearRombels.some((rombel) => rombel.id === rombelId);
   const subjects = useQuery<SubjectOption[]>({
     queryKey: ["erapor", "subjects", academicYearId, rombelId, semester],
     queryFn: async () =>
@@ -109,8 +150,13 @@ export default function ERaporInputPage() {
           },
         })
       ).data,
-    enabled: Boolean(academicYearId && rombelId),
+    enabled: Boolean(academicYearId && rombelId && semester && rombelReady),
   });
+  const subjectReady =
+    rombelReady &&
+    subjects.isSuccess &&
+    Boolean(subjectId) &&
+    Boolean(subjects.data?.some((subject) => subject.id === subjectId));
   const grades = useQuery<GradeMatrix>({
     queryKey: ["erapor", "grades", academicYearId, semester, rombelId, subjectId],
     queryFn: async () =>
@@ -124,7 +170,9 @@ export default function ERaporInputPage() {
           },
         })
       ).data,
-    enabled: Boolean(academicYearId && semester && rombelId && subjectId),
+    enabled: Boolean(
+      academicYearId && semester && rombelId && subjectId && subjectReady,
+    ),
   });
   const overview = useQuery<ERaporOverview>({
     queryKey: ["erapor", "overview", academicYearId, semester, rombelId],
@@ -138,40 +186,59 @@ export default function ERaporInputPage() {
           },
         })
       ).data,
-    enabled: Boolean(academicYearId && semester && rombelId),
+    enabled: Boolean(academicYearId && semester && rombelId && rombelReady),
+  });
+  const recentGrades = useQuery<ERaporGradeContexts>({
+    queryKey: ["erapor", "grade-contexts"],
+    queryFn: async () =>
+      (
+        await api.get("/erapor/grade-contexts", {
+          params: { limit: 20 },
+        })
+      ).data,
+    enabled: isAdmin,
+    staleTime: 30_000,
   });
 
   useEffect(() => {
-    if (academicYearId || !years.length) return;
+    if (academicYearId || !context.isSuccess || !years.length) return;
     const active = years.find((year) => year.is_active);
     setAcademicYearId(active?.id || years[0].id);
-  }, [academicYearId, years]);
+  }, [academicYearId, context.isSuccess, years]);
 
   useEffect(() => {
-    if (!yearRombels.length) {
-      setRombelId("");
+    if (!academicYearId || !context.isSuccess) return;
+    if (rombelId && yearRombels.some((rombel) => rombel.id === rombelId)) return;
+    setRombelId(yearRombels[0]?.id || "");
+  }, [academicYearId, context.isSuccess, yearRombels, rombelId]);
+
+  useEffect(() => {
+    if (!rombelReady || !subjects.isSuccess) return;
+    const options = subjects.data || [];
+    if (!options.length) {
+      if (subjectId) setSubjectId("");
       return;
     }
-    if (!yearRombels.some((rombel) => rombel.id === rombelId)) {
-      setRombelId(yearRombels[0].id);
+    if (!options.some((subject) => subject.id === subjectId)) {
+      setSubjectId(options[0].id);
     }
-  }, [yearRombels, rombelId]);
-
-  useEffect(() => {
-    if (!subjects.data?.length) {
-      setSubjectId("");
-      return;
-    }
-    if (!subjects.data.some((subject) => subject.id === subjectId)) {
-      setSubjectId(subjects.data[0].id);
-    }
-  }, [subjects.data, subjectId]);
-
-  useEffect(() => {
-    if (grades.data) setRows(grades.data.students.map(toRow));
-  }, [grades.data]);
+  }, [rombelReady, subjects.isSuccess, subjects.data, subjectId]);
 
   const mode = context.data?.grading_mode || "K13";
+  const currentKey =
+    academicYearId && semester && rombelId && subjectId
+      ? `${academicYearId}|${semester}|${rombelId}|${subjectId}`
+      : "";
+  const loadedKey = grades.data
+    ? `${grades.data.academic_year_id}|${grades.data.semester}|${grades.data.rombel_id}|${grades.data.subject_id}`
+    : "";
+  const matrixReady = Boolean(
+    currentKey && subjectReady && grades.isSuccess && loadedKey === currentKey,
+  );
+  const activeDraft = matrixReady && draft?.key === currentKey ? draft : null;
+  const rows = activeDraft?.rows || [];
+  const kkmInput = activeDraft?.kkmInput ?? "";
+  const intervalInput = activeDraft?.intervalInput ?? "";
 
   const selectedYear = useMemo(
     () => years.find((year) => year.id === academicYearId),
@@ -185,6 +252,34 @@ export default function ERaporInputPage() {
     () => subjects.data?.find((subject) => subject.id === subjectId),
     [subjects.data, subjectId],
   );
+
+  useEffect(() => {
+    if (!matrixReady || !grades.data || !currentKey) return;
+    const data = grades.data;
+    setDraft((current) => {
+      if (current?.key === currentKey && current.dirty) return current;
+      return {
+        key: currentKey,
+        rows: data.students.map(toRow),
+        kkmInput:
+          data.kkm !== null && data.kkm !== undefined
+            ? String(data.kkm)
+            : selectedSubject?.default_kkm !== null &&
+                selectedSubject?.default_kkm !== undefined
+              ? String(selectedSubject.default_kkm)
+              : "",
+        intervalInput:
+          data.interval_length !== null && data.interval_length !== undefined
+            ? String(data.interval_length)
+            : selectedSubject?.default_interval_length !== null &&
+                selectedSubject?.default_interval_length !== undefined
+              ? String(selectedSubject.default_interval_length)
+              : "",
+        dirty: false,
+      };
+    });
+  }, [matrixReady, grades.data, currentKey, selectedSubject, draft?.key]);
+
   const parsedKkm = useMemo(() => parseKkmInput(kkmInput), [kkmInput]);
   const parsedIntervalLength = useMemo(
     () => parseIntervalLengthInput(intervalInput),
@@ -231,9 +326,8 @@ export default function ERaporInputPage() {
   const showGradeInterval = Boolean(
     selectedSubject &&
       context.data?.predicate_rule &&
-      grades.data &&
-      !grades.isPending &&
-      !grades.isError,
+      matrixReady &&
+      activeDraft,
   );
   const homeroomNames = rombels
     .filter((rombel) => rombel.is_homeroom)
@@ -248,60 +342,32 @@ export default function ERaporInputPage() {
         : context.data?.is_subject_teacher
           ? "Guru Mapel"
           : "Belum ada penugasan";
-
-  useEffect(() => {
-    if (!grades.data) return;
-    if (grades.data.interval_length !== null && grades.data.interval_length !== undefined) {
-      setIntervalInput(String(grades.data.interval_length));
-    } else if (
-      selectedSubject?.default_interval_length !== null &&
-      selectedSubject?.default_interval_length !== undefined
-    ) {
-      setIntervalInput(String(selectedSubject.default_interval_length));
-    } else {
-      setIntervalInput("");
-    }
-  }, [grades.data, selectedSubject]);
-
-  useEffect(() => {
-    if (!grades.data) return;
-    if (grades.data.kkm !== null && grades.data.kkm !== undefined) {
-      setKkmInput(String(grades.data.kkm));
-    } else if (selectedSubject?.default_kkm !== null && selectedSubject?.default_kkm !== undefined) {
-      setKkmInput(String(selectedSubject.default_kkm));
-    }
-  }, [grades.data, selectedSubject]);
+  const hasEnteredValues = rows.some((row) =>
+    Boolean(
+      row.knowledge.trim() || row.skills.trim() || row.finalInput.trim(),
+    ),
+  );
+  const otherGradeContexts = (recentGrades.data?.items || []).filter(
+    (item) =>
+      !(
+        item.academic_year_id === academicYearId &&
+        item.semester === semester &&
+        item.rombel_id === rombelId &&
+        item.subject_id === subjectId
+      ),
+  );
 
   const save = useMutation({
-    mutationFn: async () => {
-      const entries = rows.map((row) => ({
-        student_id: row.student_id,
-        ...(mode === "KKM" || mode === "MERDEKA"
-          ? { final_score: numberOrNull(row.finalInput) }
-          : {
-              knowledge_score: numberOrNull(row.knowledge),
-              skills_score: numberOrNull(row.skills),
-            }),
-        description: row.description.trim() || null,
-      }));
-      return (
-        await api.put("/erapor/grades", {
-          academic_year_id: academicYearId,
-          semester,
-          rombel_id: rombelId,
-          subject_id: subjectId,
-          kkm: mode === "KKM" ? numberOrNull(kkmInput) : undefined,
-          interval_length:
-            mode === "KKM" ? (parsedIntervalLength.value ?? null) : undefined,
-          entries,
-        })
-      ).data;
-    },
-    onSuccess: async () => {
+    mutationFn: async (variables: SaveGradesVariables) =>
+      (await api.put("/erapor/grades", variables.body)).data,
+    onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      setDraft((current) =>
+        current?.key === variables.key ? null : current,
+      );
       setToast({
         title: "Nilai disimpan",
-        message: "Nilai mata pelajaran berhasil disimpan.",
+        message: `Nilai ${variables.label} berhasil disimpan.`,
         variant: "success",
       });
     },
@@ -313,20 +379,55 @@ export default function ERaporInputPage() {
       }),
   });
 
+  function updateDraft(
+    updater: (current: GradeDraft) => GradeDraft,
+  ) {
+    setDraft((current) =>
+      current && current.key === currentKey
+        ? { ...updater(current), dirty: true }
+        : current,
+    );
+  }
+
   function updateRow(studentId: string, key: keyof GradeRow, value: string) {
-    setRows((current) =>
-      current.map((row) =>
+    updateDraft((current) => ({
+      ...current,
+      rows: current.rows.map((row) =>
         row.student_id === studentId ? { ...row, [key]: value } : row,
       ),
-    );
+    }));
+  }
+
+  function updateKkmInput(value: string) {
+    updateDraft((current) => ({ ...current, kkmInput: value }));
+  }
+
+  function updateIntervalInput(value: string) {
+    updateDraft((current) => ({ ...current, intervalInput: value }));
+  }
+
+  function openGradeContext(item: ERaporGradeContext) {
+    setAcademicYearId(item.academic_year_id);
+    setSemester(item.semester);
+    setRombelId(item.rombel_id);
+    setSubjectId(item.subject_id);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (save.isPending) return;
     if (!academicYearId || !rombelId || !subjectId) {
       setToast({
         title: "Pilih konteks",
         message: "Tahun ajaran, rombel, dan mata pelajaran wajib dipilih.",
+        variant: "error",
+      });
+      return;
+    }
+    if (!matrixReady || !activeDraft) {
+      setToast({
+        title: "Nilai belum siap",
+        message: "Tunggu data nilai untuk konteks yang dipilih selesai dimuat.",
         variant: "error",
       });
       return;
@@ -339,7 +440,32 @@ export default function ERaporInputPage() {
       });
       return;
     }
-    save.mutate();
+    const entries = activeDraft.rows.map((row) => ({
+      student_id: row.student_id,
+      ...(mode === "KKM" || mode === "MERDEKA"
+        ? { final_score: numberOrNull(row.finalInput) }
+        : {
+            knowledge_score: numberOrNull(row.knowledge),
+            skills_score: numberOrNull(row.skills),
+          }),
+      description: row.description.trim() || null,
+    }));
+    save.mutate({
+      key: currentKey,
+      label: `${selectedSubject?.name || "mata pelajaran"} · ${
+        selectedRombel?.name || "rombel"
+      } · ${semester === "GANJIL" ? "Ganjil" : "Genap"}`,
+      body: {
+        academic_year_id: academicYearId,
+        semester,
+        rombel_id: rombelId,
+        subject_id: subjectId,
+        kkm: mode === "KKM" ? numberOrNull(activeDraft.kkmInput) : undefined,
+        interval_length:
+          mode === "KKM" ? (parsedIntervalLength.value ?? null) : undefined,
+        entries,
+      },
+    });
   }
 
   return (
@@ -394,6 +520,7 @@ export default function ERaporInputPage() {
               <select
                 aria-label="Tahun ajaran"
                 value={academicYearId}
+                disabled={save.isPending}
                 onChange={(event) => setAcademicYearId(event.target.value)}
               >
                 {years.map((year) => (
@@ -408,6 +535,7 @@ export default function ERaporInputPage() {
               <select
                 aria-label="Semester"
                 value={semester}
+                disabled={save.isPending}
                 onChange={(event) => setSemester(event.target.value as Semester)}
               >
                 {semesters.map((item) => (
@@ -422,6 +550,7 @@ export default function ERaporInputPage() {
               <select
                 aria-label="Rombel"
                 value={rombelId}
+                disabled={save.isPending}
                 onChange={(event) => setRombelId(event.target.value)}
               >
                 {yearRombels.map((rombel) => (
@@ -437,12 +566,14 @@ export default function ERaporInputPage() {
               <select
                 aria-label="Mata pelajaran"
                 value={subjectId}
+                disabled={save.isPending}
                 onChange={(event) => setSubjectId(event.target.value)}
               >
                 {subjects.data?.map((subject) => (
                   <option key={subject.id} value={subject.id}>
                     {subject.name}
                     {!subject.in_schedule ? " (di luar jadwal)" : ""}
+                    {subject.has_grades ? " · ada nilai" : ""}
                   </option>
                 ))}
               </select>
@@ -458,7 +589,8 @@ export default function ERaporInputPage() {
                     max={100}
                     step="0.01"
                     value={kkmInput}
-                    onChange={(event) => setKkmInput(event.target.value)}
+                    disabled={!activeDraft || save.isPending}
+                    onChange={(event) => updateKkmInput(event.target.value)}
                   />
                 </label>
                 <label>
@@ -472,7 +604,8 @@ export default function ERaporInputPage() {
                     inputMode="decimal"
                     placeholder="Contoh: 13,3"
                     value={intervalInput}
-                    onChange={(event) => setIntervalInput(event.target.value)}
+                    disabled={!activeDraft || save.isPending}
+                    onChange={(event) => updateIntervalInput(event.target.value)}
                   />
                 </label>
               </>
@@ -520,13 +653,59 @@ export default function ERaporInputPage() {
           )}
         </section>
 
+        {isAdmin && recentGrades.data?.items.length ? (
+          <section className="panel erapor-recent-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">NILAI TERSIMPAN</p>
+                <h3>Input nilai terbaru</h3>
+              </div>
+            </div>
+            <p className="erapor-recent-hint">
+              Pilih konteks yang pernah diisi guru untuk langsung membuka nilainya.
+            </p>
+            <div className="erapor-recent-list">
+              {recentGrades.data.items.map((item) => (
+                <button
+                  key={[
+                    item.academic_year_id,
+                    item.semester,
+                    item.rombel_id,
+                    item.subject_id,
+                  ].join("|")}
+                  type="button"
+                  className="erapor-recent-item"
+                  disabled={save.isPending}
+                  onClick={() => openGradeContext(item)}
+                >
+                  <strong>{item.subject_name}</strong>
+                  <span>
+                    {item.rombel_name} · {item.academic_year_name} ·{" "}
+                    {item.semester === "GANJIL" ? "Ganjil" : "Genap"}
+                  </span>
+                  <small>
+                    {item.graded_students} siswa sudah dinilai
+                    {item.last_updated_at
+                      ? ` · ${formatUpdatedAt(item.last_updated_at)}`
+                      : ""}
+                  </small>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="panel erapor-grade-panel">
           <div className="panel-heading erapor-grade-heading">
             <div>
               <p className="eyebrow">INPUT NILAI</p>
               <h3>{selectedSubject?.name || "Pilih mata pelajaran"}</h3>
             </div>
-            <button type="submit" className="button-with-icon" disabled={save.isPending}>
+            <button
+              type="submit"
+              className="button-with-icon"
+              disabled={!matrixReady || !activeDraft || save.isPending}
+            >
               <Save size={16} aria-hidden="true" />
               {save.isPending ? "Menyimpan..." : "Simpan Nilai"}
             </button>
@@ -539,14 +718,39 @@ export default function ERaporInputPage() {
               />
             )}
           </div>
-          {grades.isError && (
+          {rombelReady && subjects.isPending && (
+            <p className="muted">Memuat mata pelajaran...</p>
+          )}
+          {subjectReady && grades.isError && (
             <p className="error" role="alert">
               Nilai gagal dimuat. Periksa konteks yang dipilih.
             </p>
           )}
-          {grades.isPending && <p className="muted">Memuat nilai...</p>}
-          {!grades.isPending && !grades.isError && !rows.length && (
+          {subjectReady && grades.isPending && (
+            <p className="muted">Memuat nilai...</p>
+          )}
+          {matrixReady && activeDraft && !rows.length && (
             <p className="muted">Tidak ada siswa aktif di rombel ini.</p>
+          )}
+          {matrixReady && activeDraft && rows.length > 0 && !hasEnteredValues && (
+            <p className="erapor-empty-values" role="status">
+              Belum ada nilai pada {selectedSubject?.name || "mapel ini"} di
+              konteks ini.
+              {otherGradeContexts[0] ? (
+                <>
+                  {" "}Nilai terbaru tersedia di{" "}
+                  <button
+                    type="button"
+                    disabled={save.isPending}
+                    onClick={() => openGradeContext(otherGradeContexts[0])}
+                  >
+                    {otherGradeContexts[0].subject_name} ·{" "}
+                    {otherGradeContexts[0].rombel_name}
+                  </button>
+                  .
+                </>
+              ) : null}
+            </p>
           )}
           {rows.length > 0 && (
             <div
@@ -596,6 +800,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.finalInput}
+                              disabled={save.isPending}
                               onChange={(event) =>
                                 updateRow(row.student_id, "finalInput", event.target.value)
                               }
@@ -626,6 +831,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.knowledge}
+                              disabled={save.isPending}
                               onChange={(event) =>
                                 updateRow(row.student_id, "knowledge", event.target.value)
                               }
@@ -639,6 +845,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.skills}
+                              disabled={save.isPending}
                               onChange={(event) =>
                                 updateRow(row.student_id, "skills", event.target.value)
                               }
@@ -652,6 +859,7 @@ export default function ERaporInputPage() {
                         <input
                           aria-label={`Deskripsi ${row.full_name}`}
                           value={row.description}
+                          disabled={save.isPending}
                           onChange={(event) =>
                             updateRow(row.student_id, "description", event.target.value)
                           }

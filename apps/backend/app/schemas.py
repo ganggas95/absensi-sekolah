@@ -1253,6 +1253,22 @@ class ERaporOverview(BaseModel):
     last_updated: datetime | None = None
 
 
+class ERaporGradeContext(BaseModel):
+    academic_year_id: uuid.UUID
+    academic_year_name: str
+    semester: Semester
+    rombel_id: uuid.UUID
+    rombel_name: str
+    subject_id: uuid.UUID
+    subject_name: str
+    graded_students: int
+    last_updated_at: datetime | None = None
+
+
+class ERaporGradeContextOut(BaseModel):
+    items: list[ERaporGradeContext] = Field(default_factory=list)
+
+
 class ERaporRombelOption(BaseModel):
     id: uuid.UUID
     name: str
