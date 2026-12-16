@@ -1212,7 +1212,15 @@ def _card_flowables(
         colWidths=[60 * mm, 60 * mm, 60 * mm],
     )
     signature.setStyle(
-        TableStyle([("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT)])
+        TableStyle(
+            [
+                ("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT),
+                # Top-align cells so every signer's name sits on the same
+                # line even though the signer blocks have different heights
+                # (e.g. the parent block has no NIP line).
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
     )
     flowables.append(signature)
     return flowables
@@ -1831,7 +1839,15 @@ def _kkm_page_two(
         colWidths=[60 * mm, 60 * mm, 60 * mm],
     )
     signature.setStyle(
-        TableStyle([("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT)])
+        TableStyle(
+            [
+                ("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT),
+                # Top-align cells so every signer's name sits on the same
+                # line even though the signer blocks have different heights
+                # (e.g. the parent block has no NIP line).
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
     )
     return [
         notes_box,

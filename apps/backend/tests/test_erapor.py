@@ -1244,6 +1244,39 @@ def test_kkm_report_signature_displays_parent_name():
     assert "Wali Murid KKM" in signature_text
 
 
+def test_kkm_report_signature_aligns_parent_name_with_school_signers():
+    card = _full_kkm_card("Deskripsi")
+    card.parent_name = "Wali Murid KKM"
+    branding = SchoolBranding(
+        name="SMP Uji",
+        short_name="SMPU",
+        foundation_name=None,
+        accreditation_status="A",
+        accreditation_number="1",
+        website=None,
+        email=None,
+        phone=None,
+        report_place=None,
+        address="Jalan Uji",
+        city="Kota Uji",
+        npsn=None,
+        logo_url=None,
+        logo_path=Path("/tidak-ada-logo.png"),
+    )
+    signature = _kkm_page_two(card, branding, "Kepala Sekolah", _kkm_styles())[-1]
+    assert isinstance(signature, Table)
+    # The parent block is one line shorter than the two NIP blocks, so the
+    # old bottom alignment pushed "Orang Tua/Wali" name below the others.
+    heights = [cell.wrap(60 * mm, 1000)[1] for cell in signature._cellvalues[0]]
+    assert len(set(heights)) > 1
+    signature.wrap(180 * mm, 1000)
+    assert [cell_style.valign for cell_style in signature._cellStyles[0]] == [
+        "TOP",
+        "TOP",
+        "TOP",
+    ]
+
+
 def test_kkm_pdf_has_no_footer():
     card = _full_kkm_card("Deskripsi")
     branding = SchoolBranding(
