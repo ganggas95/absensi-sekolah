@@ -52,6 +52,7 @@ from app.services.report_cards import (
     MERDEKA_GRADE_HEADERS,
     MERDEKA_GRADE_WIDTHS,
     _card_flowables,
+    _kkm_card_flowables,
     _kkm_page_two,
     _kkm_styles,
     _kkm_subject_row,
@@ -1241,3 +1242,40 @@ def test_kkm_report_signature_displays_parent_name():
         cell.text for cell in signature._cellvalues[0] if isinstance(cell, Paragraph)
     )
     assert "Wali Murid KKM" in signature_text
+
+
+def test_kkm_pdf_has_no_footer():
+    card = _full_kkm_card("Deskripsi")
+    branding = SchoolBranding(
+        name="SMP Uji",
+        short_name="SMPU",
+        foundation_name=None,
+        accreditation_status="A",
+        accreditation_number="1",
+        website=None,
+        email=None,
+        phone=None,
+        report_place=None,
+        address="Jalan Uji",
+        city="Kota Uji",
+        npsn=None,
+        logo_url=None,
+        logo_path=Path("/tidak-ada-logo.png"),
+    )
+    flowables = _kkm_card_flowables(card, branding, {}, {})
+
+    def paragraph_texts(item):
+        if isinstance(item, Paragraph):
+            return [item.text]
+        if isinstance(item, Table):
+            return [
+                text
+                for row in item._cellvalues
+                for cell in row
+                for text in paragraph_texts(cell)
+            ]
+        return []
+
+    texts = [text for flowable in flowables for text in paragraph_texts(flowable)]
+    assert all("Page 1 of 1" not in text for text in texts)
+    assert all("Laporan Hasil Belajar Semester" not in text for text in texts)

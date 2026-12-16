@@ -1373,23 +1373,6 @@ def _kkm_styles() -> dict[str, ParagraphStyle]:
                 leading=11,
                 alignment=1,
             ),
-            "kkm_footer": ParagraphStyle(
-                "kkm_footer",
-                parent=base["Normal"],
-                fontName=CAMBRIA_FONT,
-                fontSize=6.5,
-                leading=8,
-                textColor=colors.HexColor("#697386"),
-            ),
-            "kkm_footer_right": ParagraphStyle(
-                "kkm_footer_right",
-                parent=base["Normal"],
-                fontName=CAMBRIA_FONT,
-                fontSize=6.5,
-                leading=8,
-                alignment=2,
-                textColor=colors.HexColor("#697386"),
-            ),
         }
     )
     return styles
@@ -1780,31 +1763,6 @@ def _kkm_personality_attendance(
     return outer
 
 
-def _kkm_footer(
-    card: ReportCard, page_number: int, styles: dict[str, ParagraphStyle]
-) -> Table:
-    left = Paragraph(
-        f"Laporan Hasil Belajar Semester {semester_label(card.semester)} — "
-        f"{escape(card.student_name)} (NIS: {escape(card.nis or '-')})",
-        styles["kkm_footer"],
-    )
-    right = Paragraph(f"Page {page_number} of 1", styles["kkm_footer_right"])
-    table = Table([[left, right]], colWidths=[150 * mm, 30 * mm])
-    table.setStyle(
-        TableStyle(
-            [
-                ("FONTNAME", (0, 0), (-1, -1), CAMBRIA_FONT),
-                ("LINEABOVE", (0, 0), (-1, 0), 0.35, colors.HexColor("#cfd9d4")),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ]
-        )
-    )
-    return table
-
-
 def _kkm_page_two(
     card: ReportCard,
     branding: SchoolBranding,
@@ -1917,7 +1875,6 @@ def _kkm_card_flowables(
         Spacer(1, 2 * mm),
     ]
     flowables.extend(_kkm_page_two(card, branding, headmaster_name, styles))
-    flowables.extend([Spacer(1, 2 * mm), _kkm_footer(card, 1, styles)])
     return flowables
 
 
