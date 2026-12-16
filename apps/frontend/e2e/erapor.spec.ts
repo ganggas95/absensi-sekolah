@@ -205,6 +205,12 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
     { headers, data: { student_ids: [reportStudent!.id] } },
   );
   expect(joined.status()).toBe(201);
+  const waliName = `Wali Murid E2E ${Date.now().toString().slice(-6)}`;
+  const updatedWali = await page.request.put(
+    `http://127.0.0.1:18001/api/v1/management/students/${reportStudent!.id}`,
+    { headers, data: { parent_name: waliName } },
+  );
+  expect(updatedWali.status()).toBe(200);
 
   await page.goto("/erapor");
   await expect(
@@ -240,6 +246,7 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   await expect(page.getByLabel("Nama orang tua wali")).toHaveCount(0);
   await expect(page.getByLabel("Tempat rapor")).toHaveCount(0);
   await expect(page.locator(".erapor-readonly-summary")).toContainText("Orang tua/wali");
+  await expect(page.locator(".erapor-readonly-summary")).toContainText(waliName);
   await page.getByLabel(`Nilai ekstrakurikuler ${ekskulName}`).fill("B");
   await page.getByLabel(`Keterangan ekstrakurikuler ${ekskulName}`).fill("Aktif");
 

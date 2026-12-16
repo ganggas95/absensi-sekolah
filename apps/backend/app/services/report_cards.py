@@ -664,6 +664,22 @@ def resolve_report_extracurriculars(
     return resolved
 
 
+def sync_card_parent_name(db: Session, card: ReportCard) -> bool:
+    """Perbarui nama wali dari data siswa untuk rapor yang belum final.
+
+    Rapor FINAL tetap memakai nama yang tersimpan. Bila snapshot itu kosong,
+    nama dari data siswa dipakai sebagai pemulihan tanpa mengubah snapshot.
+    """
+
+    if card.status == ReportStatus.FINAL and card.parent_name:
+        return False
+    student = db.get(Student, card.student_id)
+    if student is None or card.parent_name == student.parent_name:
+        return False
+    card.parent_name = student.parent_name
+    return True
+
+
 def sync_card_extracurriculars(db: Session, card: ReportCard) -> int:
     """Selaraskan baris ekstrakurikuler rapor DRAFT dengan peserta dan nilai guru."""
 
@@ -1179,7 +1195,8 @@ def _card_flowables(
                     styles["signature"],
                 ),
                 Paragraph(
-                    "Orang Tua/Wali<br/><br/><br/><br/><u>&#160;</u>",
+                    "Orang Tua/Wali<br/><br/><br/><br/>"
+                    f"<u>{escape(card.parent_name or '-')}</u>",
                     styles["signature"],
                 ),
             ]

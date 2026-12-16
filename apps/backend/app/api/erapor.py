@@ -82,6 +82,7 @@ from app.services.report_cards import (
     serialize_card_summary,
     subject_input_progress,
     sync_card_extracurriculars,
+    sync_card_parent_name,
     teacher_graded_activity_ids,
     update_card_extracurriculars,
     update_card_subjects,
@@ -983,6 +984,7 @@ def save_grades(
 
 
 def _report_card_out(db: Session, card: ReportCard) -> ReportCardOut:
+    sync_card_parent_name(db, card)
     result = ReportCardOut.model_validate(card)
     teacher_ids = teacher_graded_activity_ids(
         db, card.student_id, card.academic_year_id, card.semester
@@ -1372,6 +1374,7 @@ def export_report_card(
     if card is None:
         raise HTTPException(status_code=404, detail="Rapor siswa belum dibuat")
     sync_card_extracurriculars(db, card)
+    sync_card_parent_name(db, card)
     branding = get_school_branding(db)
     rank_info = class_rank_map(db, card.academic_year_id, card.semester, card.rombel_id)
     pdf = create_report_card_pdf(
@@ -1413,6 +1416,7 @@ def export_report_cards(
         raise HTTPException(status_code=422, detail="Tidak ada rapor untuk dicetak")
     for card in cards:
         sync_card_extracurriculars(db, card)
+        sync_card_parent_name(db, card)
     if len(cards) > limit:
         raise HTTPException(
             status_code=422,

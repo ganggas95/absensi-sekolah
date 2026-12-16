@@ -9,7 +9,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.platypus import Paragraph
+from reportlab.platypus import Paragraph, Table
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -51,6 +51,7 @@ from app.services.report_cards import (
     KKM_GRADE_WIDTHS,
     MERDEKA_GRADE_HEADERS,
     MERDEKA_GRADE_WIDTHS,
+    _card_flowables,
     _kkm_page_two,
     _kkm_styles,
     _kkm_subject_row,
@@ -867,6 +868,16 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         stored_card.subjects[0].predicate = "D"
         session.commit()
 
+        draft_after_parent_update = client.get(
+            f"/api/v1/erapor/cards/{student.id}",
+            params={
+                "academic_year_id": str(year.id),
+                "semester": "GANJIL",
+            },
+        )
+        assert draft_after_parent_update.status_code == 200
+        assert draft_after_parent_update.json()["parent_name"] == "Orang Tua Baru"
+
         finalized = client.post(
             f"/api/v1/erapor/cards/{student.id}/finalize",
             params={
@@ -1173,3 +1184,60 @@ def test_kkm_pdf_header_includes_logo(tmp_path):
     assert b"/Subtype /Image" in pdf
     assert b"/Count 1" in pdf
     assert_uses_cambria(pdf)
+
+
+def test_k13_report_signature_displays_parent_name():
+    card = _full_kkm_card("Deskripsi")
+    card.grading_mode = GradingMode.K13
+    card.parent_name = "Wali Murid K13"
+    branding = SchoolBranding(
+        name="SMP Uji",
+        short_name="SMPU",
+        foundation_name=None,
+        accreditation_status="A",
+        accreditation_number="1",
+        website=None,
+        email=None,
+        phone=None,
+        report_place=None,
+        address="Jalan Uji",
+        city="Kota Uji",
+        npsn=None,
+        logo_url=None,
+        logo_path=Path("/tidak-ada-logo.png"),
+    )
+    flowables = _card_flowables(card, branding, {})
+    signature = flowables[-1]
+    assert isinstance(signature, Table)
+    signature_text = " ".join(
+        cell.text for cell in signature._cellvalues[0] if isinstance(cell, Paragraph)
+    )
+    assert "Wali Murid K13" in signature_text
+
+
+def test_kkm_report_signature_displays_parent_name():
+    card = _full_kkm_card("Deskripsi")
+    card.parent_name = "Wali Murid KKM"
+    branding = SchoolBranding(
+        name="SMP Uji",
+        short_name="SMPU",
+        foundation_name=None,
+        accreditation_status="A",
+        accreditation_number="1",
+        website=None,
+        email=None,
+        phone=None,
+        report_place=None,
+        address="Jalan Uji",
+        city="Kota Uji",
+        npsn=None,
+        logo_url=None,
+        logo_path=Path("/tidak-ada-logo.png"),
+    )
+    flowables = _kkm_page_two(card, branding, "Kepala Sekolah", _kkm_styles())
+    signature = flowables[-1]
+    assert isinstance(signature, Table)
+    signature_text = " ".join(
+        cell.text for cell in signature._cellvalues[0] if isinstance(cell, Paragraph)
+    )
+    assert "Wali Murid KKM" in signature_text
