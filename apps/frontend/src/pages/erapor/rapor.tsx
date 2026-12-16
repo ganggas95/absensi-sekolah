@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Download,
   Eye,
+  Pencil,
   Plus,
   Save,
   Settings2,
@@ -169,6 +170,14 @@ export default function ERaporCardsPage() {
   const [paperOpen, setPaperOpen] = useState(false);
   const [paperError, setPaperError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [rankOpen, setRankOpen] = useState(false);
+  const [rankInput, setRankInput] = useState("");
+  const [rankError, setRankError] = useState("");
+  const [rankResult, setRankResult] = useState<{
+    cardId: string;
+    override: string | null;
+    rank: number | null;
+  } | null>(null);
   const queryInitialised = useRef(false);
 
   const studentId = typeof router.query.student_id === "string" ? router.query.student_id : "";
@@ -250,6 +259,14 @@ export default function ERaporCardsPage() {
   const cardNotFound =
     cardQuery.isError && (cardQuery.error as { response?: { status?: number } })?.response?.status === 404;
   const selectedStudent = students.data?.find((student) => student.id === studentId);
+  const localRank =
+    cardQuery.data && rankResult?.cardId === cardQuery.data.id ? rankResult : null;
+  const effectiveRank = localRank
+    ? localRank.rank
+    : cardQuery.data?.class_rank ?? null;
+  const effectiveRankOverride = localRank
+    ? localRank.override
+    : cardQuery.data?.class_rank_override ?? null;
   const plannedExtracurriculars = useQuery<Extracurricular[]>({
     queryKey: [
       "erapor",
@@ -301,6 +318,10 @@ export default function ERaporCardsPage() {
     if (cardQuery.data) setForm(formFromCard(cardQuery.data));
     else if (cardNotFound) setForm(emptyForm(profile.data?.grading_mode || "K13"));
   }, [cardQuery.data, cardNotFound]);
+
+  useEffect(() => {
+    setRankResult(null);
+  }, [cardQuery.dataUpdatedAt]);
 
   useEffect(() => {
     if (!cardNotFound || !plannedExtracurriculars.data) return;
@@ -428,6 +449,61 @@ export default function ERaporCardsPage() {
         variant: "error",
       }),
   });
+
+  const updateRank = useMutation({
+    mutationFn: async (classRank: string | null) =>
+      (
+        await api.put(
+          `/erapor/cards/${studentId}/rank`,
+          { class_rank: classRank },
+          { params: { academic_year_id: academicYearId, semester } },
+        )
+      ).data as ReportCard,
+    onSuccess: (card) => {
+      setRankResult({
+        cardId: card.id,
+        override: card.class_rank_override ?? null,
+        rank: card.class_rank ?? null,
+      });
+      setRankOpen(false);
+      setRankError("");
+      setToast({
+        title: "Peringkat disimpan",
+        message: "Peringkat siswa berhasil diperbarui.",
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setRankError(errorMessage(error, "Peringkat gagal disimpan. Periksa kembali input.")),
+  });
+
+  function openRankModal() {
+    setRankInput(effectiveRankOverride ?? "");
+    setRankError("");
+    setRankOpen(true);
+  }
+
+  function changeRankInput(value: string) {
+    let next = "";
+    for (const char of value) {
+      if (char >= "0" && char <= "9") {
+        if (!next.includes("-")) next += char;
+      } else if (char === "-") {
+        if (next === "") next = "-";
+      }
+    }
+    setRankInput(next);
+    setRankError("");
+  }
+
+  function submitRank(event: FormEvent) {
+    event.preventDefault();
+    if (rankInput !== "" && rankInput !== "-" && !/^[0-9]+$/.test(rankInput)) {
+      setRankError("Peringkat hanya boleh berisi angka, tanda '-', atau kosong.");
+      return;
+    }
+    updateRank.mutate(rankInput === "" ? null : rankInput);
+  }
 
   const finalize = useMutation({
     mutationFn: async () =>
@@ -1214,13 +1290,26 @@ export default function ERaporCardsPage() {
               </>
             )}
             {cardQuery.data && (
-              <p className="erapor-summary-line">
-                Total: <strong>{cardQuery.data.total_score ?? "-"}</strong> · Rata-rata:{" "}
-                <strong>{cardQuery.data.average_score ?? "-"}</strong> · Peringkat:{" "}
-                <strong>
-                  {cardQuery.data.class_rank ?? "-"} dari {cardQuery.data.class_size ?? "-"}
-                </strong>
-              </p>
+              <div className="erapor-rank-row">
+                <p className="erapor-summary-line">
+                  Total: <strong>{cardQuery.data.total_score ?? "-"}</strong> · Rata-rata:{" "}
+                  <strong>{cardQuery.data.average_score ?? "-"}</strong> · Peringkat:{" "}
+                  <strong>
+                    {effectiveRank ?? "-"} dari {cardQuery.data.class_size ?? "-"}
+                  </strong>
+                  {effectiveRankOverride !== null && (
+                    <span className="erapor-rank-manual">Manual</span>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="button-with-icon erapor-rank-edit"
+                  onClick={openRankModal}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                  Edit peringkat
+                </button>
+              </div>
             )}
             {cardQuery.data && (
               <div className="toolbar erapor-finalize-bar">
@@ -1340,6 +1429,50 @@ export default function ERaporCardsPage() {
             </button>
             <button type="submit" className="button-with-icon">
               Terapkan filter
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={rankOpen}
+        title="Edit peringkat siswa"
+        onClose={() => {
+          if (!updateRank.isPending) setRankOpen(false);
+        }}
+      >
+        <form className="grid" onSubmit={submitRank}>
+          <p className="muted">
+            Kosongkan untuk memakai peringkat otomatis. Isi <strong>-</strong> untuk
+            menampilkan tanda strip tanpa peringkat. Isi angka untuk peringkat manual.
+          </p>
+          <label>
+            <span>Peringkat</span>
+            <input
+              autoFocus
+              aria-label="Peringkat"
+              maxLength={20}
+              placeholder={
+                effectiveRankOverride === null
+                  ? `Otomatis (${cardQuery.data?.class_rank ?? "-"})`
+                  : "Angka, - atau kosong"
+              }
+              value={rankInput}
+              disabled={updateRank.isPending}
+              onChange={(event) => changeRankInput(event.target.value)}
+            />
+          </label>
+          <p className="muted">
+            Hanya angka, tanda <strong>-</strong>, atau input kosong. Mengubah
+            peringkat siswa ini tidak mengubah peringkat siswa lain.
+          </p>
+          {rankError && <p className="error" role="alert">{rankError}</p>}
+          <div className="modal-actions">
+            <button type="button" onClick={() => setRankOpen(false)} disabled={updateRank.isPending}>
+              Batal
+            </button>
+            <button type="submit" disabled={updateRank.isPending}>
+              {updateRank.isPending ? "Menyimpan..." : "Simpan"}
             </button>
           </div>
         </form>

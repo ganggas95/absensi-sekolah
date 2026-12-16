@@ -818,12 +818,20 @@ def class_rank_map(
     )
     class_size = active_count or len(averages)
     result = {}
-    for card_id, average in averages.items():
+    for card in cards:
+        override = (card.class_rank_override or "").strip()
+        if override == "-":
+            result[card.id] = (None, class_size)
+            continue
+        if override.isascii() and override.isdigit():
+            result[card.id] = (int(override), class_size)
+            continue
+        average = averages.get(card.id)
         if average is None:
-            result[card_id] = (None, class_size)
+            result[card.id] = (None, class_size)
             continue
         rank = 1 + sum(1 for value in averages.values() if value > average)
-        result[card_id] = (rank, class_size)
+        result[card.id] = (rank, class_size)
     return result
 
 

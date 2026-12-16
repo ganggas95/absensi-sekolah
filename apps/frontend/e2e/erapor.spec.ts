@@ -266,6 +266,41 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   await expect(page.getByText("Rapor difinalisasi")).toBeVisible();
   await expect(page.locator(".erapor-status-label")).toContainText("FINAL");
 
+  // Admin dapat mengoreksi peringkat, termasuk pada rapor FINAL.
+  const rankStrong = page.locator(".erapor-summary-line strong").nth(2);
+  const autoRankText = (await rankStrong.innerText()).trim();
+  const [autoRank, classSize] = autoRankText.split(" dari ");
+  const manualRank = autoRank === "2" ? "1" : "2";
+  await page.getByRole("button", { name: "Edit peringkat" }).click();
+  let rankDialog = page.getByRole("dialog", { name: "Edit peringkat siswa" });
+  let rankInput = rankDialog.getByLabel("Peringkat");
+  await rankInput.fill("abc");
+  await expect(rankInput).toHaveValue("");
+  await rankInput.fill(manualRank);
+  await expect(rankInput).toHaveValue(manualRank);
+  await rankDialog.getByRole("button", { name: "Simpan" }).click();
+  await expect(rankDialog).toBeHidden();
+  await expect(rankStrong).toHaveText(`${manualRank} dari ${classSize}`);
+  await expect(page.locator(".erapor-rank-manual")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit peringkat" }).click();
+  rankDialog = page.getByRole("dialog", { name: "Edit peringkat siswa" });
+  rankInput = rankDialog.getByLabel("Peringkat");
+  await expect(rankInput).toHaveValue(manualRank);
+  await rankInput.fill("-");
+  await rankDialog.getByRole("button", { name: "Simpan" }).click();
+  await expect(rankDialog).toBeHidden();
+  await expect(rankStrong).toHaveText(`- dari ${classSize}`);
+
+  await page.getByRole("button", { name: "Edit peringkat" }).click();
+  rankDialog = page.getByRole("dialog", { name: "Edit peringkat siswa" });
+  rankInput = rankDialog.getByLabel("Peringkat");
+  await rankInput.fill("");
+  await rankDialog.getByRole("button", { name: "Simpan" }).click();
+  await expect(rankDialog).toBeHidden();
+  await expect(rankStrong).toHaveText(autoRankText);
+  await expect(page.locator(".erapor-rank-manual")).toHaveCount(0);
+
   const cardResponse = await page.request.get(
     `http://127.0.0.1:18001/api/v1/erapor/cards/${await page.evaluate(() => {
       const query = new URLSearchParams(window.location.search);

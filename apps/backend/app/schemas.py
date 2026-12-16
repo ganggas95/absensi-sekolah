@@ -1155,6 +1155,14 @@ class ExtracurricularPlanOut(BaseModel):
     from_teacher: bool = False
 
 
+class ReportCardRankUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    class_rank: str | None = Field(
+        default=None, max_length=20, pattern=r"^(?:[0-9]+|-)?$"
+    )
+
+
 class ReportCardUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1268,6 +1276,7 @@ class ReportCardOut(BaseModel):
     average_score: float | None = None
     class_rank: int | None = None
     class_size: int | None = None
+    class_rank_override: str | None = None
     updated_at: datetime | None = None
 
 

@@ -768,6 +768,8 @@ class ReportCard(Base):
     grading_mode: Mapped[GradingMode] = mapped_column(
         Enum(GradingMode, name="grading_mode"), default=GradingMode.K13
     )
+    # kosong = otomatis; "-" = sembunyikan peringkat; angka = peringkat manual
+    class_rank_override: Mapped[str | None] = mapped_column(String(20))
     # Snapshot of the academic-year paper settings at finalization. DRAFT cards
     # keep these NULL and use the current year settings; FINAL cards stay stable.
     paper_size: Mapped[str | None] = mapped_column(String(10))

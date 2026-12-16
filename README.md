@@ -99,7 +99,7 @@ E-Rapor admin-only tersedia melalui menu **E-Rapor**. Admin memilih tahun ajaran
 - **K13** — nilai pengetahuan/keterampilan.
 - **Kurikulum Merdeka** — nilai akhir dan deskripsi.
 
-Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF (A4/F4/kustom) satuan atau batch. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
+Rapor dapat difinalisasi, dibuka kembali, dan diunduh sebagai PDF (A4/F4/kustom) satuan atau batch. Admin juga dapat mengoreksi peringkat siswa melalui tombol **Edit peringkat** di halaman Rapor Siswa: isi angka untuk peringkat manual, `-` untuk menampilkan tanpa peringkat, atau kosongkan untuk kembali ke peringkat otomatis. Koreksi hanya berlaku untuk siswa tersebut dan tidak mengubah peringkat siswa lain. Master siswa mendukung NIS dan nama orang tua/wali; master rombel mendukung tingkat kelas; master mapel mendukung kategori Wajib/Pilihan/Mulok, urutan, dan KKM default. **Master Data → Ekstrakurikuler** mengelola ekskul per tahun ajaran; ekskul aktif pada tahun rapor otomatis dimuat di editor untuk diisi nilai/keterangannya.
 
 **Pengaturan E-Rapor** (sub-menu E-Rapor) mengatur ukuran kertas, margin, dan mode rapor **per tahun ajaran**. Menyimpan pengaturan akan mengubah semua rapor DRAFT pada tahun tersebut; rapor FINAL tetap memakai snapshot mode, kertas, dan margin saat finalisasi. Mode dikunci per tahun ajaran (tidak ada override per kartu). Setiap perubahan tercatat di riwayat pengaturan. Pengaturan kertas lama pada Konfigurasi Sekolah tetap dipakai sebagai fallback untuk tahun yang belum memiliki pengaturan.
 
@@ -112,7 +112,7 @@ Konfigurasi environment:
 
 Predikat dihitung dari KKM mapel. Tanpa Panjang Interval dipakai aturan lama **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**. Bila Panjang Interval diisi, dipakai **D < KKM, C ≤ KKM + interval, B ≤ KKM + 2×interval, A selebihnya** dengan dua batas turunan dibulatkan setengah ke atas ke bilangan bulat. Bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`, `0022_interval_length`, `0023_guru_ekskul`.
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`, `0022_interval_length`, `0023_guru_ekskul`, `0024_report_rank_override`.
 
 ## Menjalankan lokal
 

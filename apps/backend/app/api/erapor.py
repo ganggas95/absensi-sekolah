@@ -52,6 +52,7 @@ from app.schemas import (
     GradeMatrixStudent,
     PaginatedResponse,
     ReportCardOut,
+    ReportCardRankUpdate,
     ReportCardSummary,
     ReportCardUpdate,
     ReportPaperSettingsOut,
@@ -1312,6 +1313,27 @@ def delete_report_card(
         raise HTTPException(status_code=409, detail="Rapor final tidak dapat dihapus")
     db.delete(card)
     db.commit()
+
+
+@router.put("/cards/{student_id}/rank", response_model=ReportCardOut)
+def update_report_rank(
+    student_id: UUID,
+    payload: ReportCardRankUpdate,
+    academic_year_id: UUID,
+    semester: Semester,
+    current: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    card = _card_or_404(db, student_id, academic_year_id, semester)
+    value = payload.class_rank
+    card.class_rank_override = value if value else None
+    # Peringkat adalah koreksi administratif, sehingga tetap dapat diubah admin
+    # meskipun rapor sudah FINAL.
+    card.updated_by = current.id
+    card.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(card)
+    return _report_card_out(db, card)
 
 
 @router.post("/cards/{student_id}/finalize", response_model=ReportCardOut)

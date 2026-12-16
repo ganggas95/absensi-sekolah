@@ -116,6 +116,7 @@ export type ReportCard = {
   average_score: number | null;
   class_rank: number | null;
   class_size: number | null;
+  class_rank_override: string | null;
   updated_at: string | null;
 };
 
