@@ -1,4 +1,5 @@
-import {Ban, Pencil, ScanFace} from "lucide-react";
+import Link from "next/link";
+import {Ban, Pencil, ScanFace, Users} from "lucide-react";
 import StudentPhoto from "../StudentPhoto";
 import type {AcademicYear} from "../../types";
 import type {MasterDataResource, MasterDataRow} from "./MasterDataForm";
@@ -34,7 +35,7 @@ export default function MasterDataTable({resource, rows, years, onEdit, onRemove
                 {resource === "academic-years" ? <>
                     <td data-label="Tahun">{row.year_name}</td><td data-label="Status">{row.is_active ? "Aktif" : "Tidak aktif"}</td>
                 </> : resource === "users" ? <>
-                    <td data-label="Username">{row.username}</td><td data-label="Nama">{row.full_name}</td><td data-label="Role">{row.role}</td>
+                    <td data-label="Username">{row.username}</td><td data-label="Nama">{row.full_name}</td><td data-label="Role">{row.role === "GURU_EKSKUL" ? "Guru Ekskul" : row.role === "GURU" ? "Guru" : "Admin"}</td>
                 </> : resource === "teachers" ? <>
                     <td data-label="Nama">{row.full_name}</td><td data-label="NIP">{row.nip || "-"}</td>
                     <td data-label="Mapel">{row.subject_ids?.length || 0} mapel</td>
@@ -60,6 +61,10 @@ export default function MasterDataTable({resource, rows, years, onEdit, onRemove
                     <button className="button-with-icon" onClick={() => onEdit(row)}><Pencil size={14} aria-hidden="true"/>Edit</button>
                     {resource !== "academic-years" &&
                         <button className="button-with-icon" onClick={() => onRemove(row.id)}><Ban size={14} aria-hidden="true"/>Nonaktifkan</button>}
+                    {resource === "extracurriculars" &&
+                        <Link className="button-with-icon" href={`/management/extracurriculars/${row.id}`}>
+                            <Users size={14} aria-hidden="true"/>Kelola
+                        </Link>}
                     {onManageFaces &&
                         <button className="button-with-icon" onClick={() => onManageFaces(row)}>
                             <ScanFace size={14} aria-hidden="true"/>Wajah {Number(row.face_count ?? 0)}

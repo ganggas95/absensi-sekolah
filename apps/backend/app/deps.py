@@ -41,6 +41,17 @@ def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
+def require_admin_or_guru(user: User = Depends(current_user)) -> User:
+    """Batasi fitur mapel/rapor ke peran lama, bukan Guru Ekskul."""
+
+    if user.role not in (Role.ADMIN, Role.GURU):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Fitur ini hanya tersedia untuk Admin dan Guru mata pelajaran",
+        )
+    return user
+
+
 def _in_networks(ip: str, cidrs: list[str]) -> bool:
     try:
         address = ipaddress.ip_address(ip)

@@ -29,9 +29,46 @@ import {
 } from "lucide-react";
 import type {LucideIcon} from "lucide-react";
 
-type AdminLayoutProps = { children: ReactNode; title?: string; description?: string; adminOnly?: boolean };
+type AdminLayoutProps = {
+    children: ReactNode;
+    title?: string;
+    description?: string;
+    adminOnly?: boolean;
+    access?: "admin" | "mapel" | "ekskul";
+};
 type NavItem = { label: string; href: string; icon: LucideIcon; disabled?: boolean };
 type NavEntry = NavItem | { label: string; icon: LucideIcon; children: NavItem[] };
+
+type Role = User["role"];
+
+const accessRoles: Record<NonNullable<AdminLayoutProps["access"]>, Role[]> = {
+    admin: ["ADMIN"],
+    mapel: ["ADMIN", "GURU"],
+    ekskul: ["ADMIN", "GURU", "GURU_EKSKUL"],
+};
+
+function homeFor(role: Role) {
+    if (role === "ADMIN") return "/admin";
+    if (role === "GURU_EKSKUL") return "/ekskul";
+    return "/attendance";
+}
+
+function ekskulGroup(): NavEntry {
+    return {
+        label: "Ekstrakurikuler", icon: Trophy, children: [
+            {label: "Ringkasan", href: "/ekskul", icon: LayoutDashboard},
+            {label: "Absensi Ekskul", href: "/ekskul/attendance", icon: CheckSquare},
+            {label: "Nilai Ekskul", href: "/ekskul/grades", icon: ClipboardList},
+            {label: "Jadwal Ekskul", href: "/ekskul/schedule", icon: CalendarDays},
+        ]
+    };
+}
+
+function navigationFor(role: Role, hasEkskul: boolean): NavEntry[] {
+    if (role === "ADMIN") return adminNav;
+    if (role === "GURU_EKSKUL") return [ekskulGroup()];
+    return hasEkskul ? [...teacherNav, ekskulGroup()] : teacherNav;
+}
 
 const adminNav: NavEntry[] = [
     {label: "Dashboard", href: "/admin", icon: LayoutDashboard},
@@ -52,12 +89,14 @@ const adminNav: NavEntry[] = [
         label: "Rekam Absensi", icon: CheckSquare, children: [
             {label: "Absensi Harian", href: "/attendance", icon: CheckSquare},
             {label: "Absensi Ujian", href: "/exam-attendance", icon: CheckSquare},
+            {label: "Absensi Ekskul", href: "/ekskul/attendance", icon: Trophy},
         ]
     },
     {
         label: "Data Jadwal", icon: CalendarDays, children: [
             {label: "Jadwal Mapel", href: "/schedules/subjects", icon: BookOpen},
             {label: "Grid Jadwal", href: "/schedules/weekly", icon: CalendarDays},
+            {label: "Jadwal Ekskul", href: "/schedules/extracurriculars", icon: Trophy},
             {label: "Periode Ujian", href: "/schedules/exam-periods", icon: CalendarDays},
             {label: "Jadwal Ujian", href: "/schedules/exams", icon: CalendarDays},
             {label: "Jadwal Istirahat", href: "/schedules/breaks", icon: CalendarDays},
@@ -66,6 +105,7 @@ const adminNav: NavEntry[] = [
     {
         label: "E-Rapor", icon: FileText, children: [
             {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Nilai Ekskul", href: "/ekskul/grades", icon: Trophy},
             {label: "Rekap Wali Kelas", href: "/erapor/wali-kelas", icon: ClipboardList},
             {label: "Rapor Siswa", href: "/erapor/rapor", icon: FileText},
             {label: "Pengaturan E-Rapor", href: "/erapor/settings", icon: Settings},
@@ -96,13 +136,15 @@ const teacherNav: NavEntry[] = [
     },
 ];
 
-export default function AdminLayout({children, title, description, adminOnly = false}: AdminLayoutProps) {
+export default function AdminLayout({children, title, description, adminOnly = false, access}: AdminLayoutProps) {
     const router = useRouter();
     const school = useSchoolProfile();
     const [user, setUser] = useState<User | null>(null);
     const [ready, setReady] = useState(false);
+    const [hasEkskul, setHasEkskul] = useState(false);
     const [open, setOpen] = useState(false);
     const [openNavGroup, setOpenNavGroup] = useState<string | null>(null);
+    const roleAccess = access ?? (adminOnly ? "admin" : "mapel");
 
     useEffect(() => {
         let mounted = true;
@@ -115,10 +157,21 @@ export default function AdminLayout({children, title, description, adminOnly = f
             try {
                 const {data} = await api.get<User>("/auth/me");
                 if (!mounted) return;
-                if (adminOnly && data.role !== "ADMIN") {
-                    await router.replace("/attendance");
+                if (!accessRoles[roleAccess].includes(data.role)) {
+                    await router.replace(homeFor(data.role));
                     return;
                 }
+                let canSeeEkskul = data.role !== "GURU";
+                if (data.role === "GURU") {
+                    try {
+                        const mine = await api.get("/extracurriculars/mine");
+                        canSeeEkskul = Array.isArray(mine.data) && mine.data.length > 0;
+                    } catch {
+                        canSeeEkskul = false;
+                    }
+                }
+                if (!mounted) return;
+                setHasEkskul(canSeeEkskul);
                 setUser(data);
                 setReady(true);
             } catch {
@@ -131,14 +184,15 @@ export default function AdminLayout({children, title, description, adminOnly = f
         return () => {
             mounted = false;
         };
-    }, [adminOnly, router]);
+    }, [roleAccess, router]);
 
     useEffect(() => {
-        const activeGroup = adminNav.find((item) =>
+        if (!user) return;
+        const activeGroup = navigationFor(user.role, hasEkskul).find((item) =>
             "children" in item && item.children.some((child) => router.pathname === child.href)
         );
         if (activeGroup) setOpenNavGroup(activeGroup.label);
-    }, [router.pathname]);
+    }, [hasEkskul, router.pathname, user]);
 
     function logout() {
         localStorage.removeItem("access_token");
@@ -149,7 +203,8 @@ export default function AdminLayout({children, title, description, adminOnly = f
         <div className="loading-spinner"/>
         <span>Memuat dashboard...</span></main>;
 
-    const nav = user.role === "ADMIN" ? adminNav : teacherNav;
+    const nav = navigationFor(user.role, hasEkskul);
+    const roleLabel = user.role === "ADMIN" ? "Administrator" : user.role === "GURU_EKSKUL" ? "Guru Ekskul" : "Guru";
     return <div className="app-shell min-h-screen">
         {open && <button className="sidebar-backdrop" aria-label="Tutup menu" onClick={() => setOpen(false)}/>}
         <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
@@ -201,7 +256,7 @@ export default function AdminLayout({children, title, description, adminOnly = f
             <div className="sidebar-user sidebar-bottom">
                 <div className="avatar">{user.full_name.charAt(0).toUpperCase()}</div>
                 <div className="user-meta">
-                    <strong>{user.full_name}</strong><span>{user.role === "ADMIN" ? "Administrator" : "Guru"}</span>
+                    <strong>{user.full_name}</strong><span>{roleLabel}</span>
                 </div>
                 <button className="icon-button" aria-label="Keluar" onClick={logout}><LogOut size={18}/></button>
             </div>

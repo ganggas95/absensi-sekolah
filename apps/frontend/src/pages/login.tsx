@@ -32,7 +32,7 @@ export default function Login() {
         try {
             const {data} = await api.post("/auth/login", {username, password});
             localStorage.setItem("access_token", data.access_token);
-            await router.push(data.user.role === "ADMIN" ? "/admin" : "/attendance");
+            await router.push(data.user.role === "ADMIN" ? "/admin" : data.user.role === "GURU_EKSKUL" ? "/ekskul" : "/attendance");
         } catch {
             setError("Username atau password salah. Silakan coba lagi.");
         } finally {
@@ -92,7 +92,7 @@ export default function Login() {
                         </span>
                         <p className="eyebrow">SELAMAT DATANG</p>
                         <h2>Masuk ke akun Anda</h2>
-                        <p>Gunakan akun admin atau guru untuk melanjutkan.</p>
+                        <p>Gunakan akun admin, guru, atau guru ekskul untuk melanjutkan.</p>
                     </div>
 
                     <div className="login-fields">

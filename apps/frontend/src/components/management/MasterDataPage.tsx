@@ -16,10 +16,10 @@ const resources: Record<MasterDataResource, { title: string; description: string
         description: "Atur periode tahun ajaran dan status aktifnya.",
         endpoint: "/management/academic-years"
     },
-    users: {title: "User", description: "Kelola akun administrator dan guru.", endpoint: "/management/users"},
+    users: {title: "User", description: "Kelola akun administrator, guru, dan guru ekskul.", endpoint: "/management/users"},
     teachers: {
         title: "Guru",
-        description: "Kelola profil Guru dan Mata Pelajaran yang diampu.",
+        description: "Kelola profil Guru, Guru Ekskul, dan Mata Pelajaran yang diampu.",
         endpoint: "/management/teachers"
     },
     subjects: {

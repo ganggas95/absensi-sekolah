@@ -54,8 +54,10 @@ def get_kbm_schedule(db: Session, schedule_event_id: UUID, day: date) -> Schedul
 def require_schedule_teacher(
     schedule: ScheduleEvent | None, user: User, db: Session
 ) -> None:
-    if user.role != Role.GURU:
+    if user.role == Role.ADMIN:
         return
+    if user.role != Role.GURU:
+        raise HTTPException(status_code=403, detail="Akses Guru diperlukan")
     if schedule is None:
         raise HTTPException(status_code=404, detail="Jadwal tidak ditemukan")
     teacher = (

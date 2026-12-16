@@ -40,7 +40,7 @@ export default function MasterDataFilters({
             {resource === "users" && <>
                 <label><span>Role</span><select aria-label="Role" value={filters.role}
                     onChange={(event) => onChange({...filters, role: event.target.value})}>
-                    <option value="">Semua role</option><option value="ADMIN">Admin</option><option value="GURU">Guru</option>
+                    <option value="">Semua role</option><option value="ADMIN">Admin</option><option value="GURU">Guru</option><option value="GURU_EKSKUL">Guru Ekskul</option>
                 </select></label>
                 <label><span>Status</span><select aria-label="Status" value={filters.is_active}
                     onChange={(event) => onChange({...filters, is_active: event.target.value})}>

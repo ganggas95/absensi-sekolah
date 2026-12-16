@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   Plus,
+  RefreshCw,
   Save,
   Settings2,
   SlidersHorizontal,
@@ -26,6 +27,7 @@ import type {
   AcademicYear,
   ERaporProfile,
   Extracurricular,
+  ExtracurricularGradeSuggestion,
   GradingMode,
   MasterExtracurricular,
   RaporRoster,
@@ -323,7 +325,7 @@ export default function ERaporCardsPage() {
       );
       return { ...current, extracurriculars: [...rows, ...extras] };
     });
-  }, [masterExtracurriculars.data, cardQuery.data]);
+  }, [masterExtracurriculars.data, cardQuery.data, cardNotFound]);
 
   const mode = form.grading_mode;
   const headmasterName =
@@ -440,6 +442,55 @@ export default function ERaporCardsPage() {
       setToast({
         title: "Gagal menyimpan",
         message: errorMessage(error, "Rapor gagal disimpan. Periksa kembali input."),
+        variant: "error",
+      }),
+  });
+
+  const pullExtracurricularGrades = useMutation({
+    mutationFn: async () =>
+      (
+        await api.get<ExtracurricularGradeSuggestion[]>(
+          `/erapor/cards/${studentId}/extracurricular-suggestions`,
+          {params: {academic_year_id: academicYearId, semester}},
+        )
+      ).data,
+    onSuccess: (suggestions) => {
+      if (!suggestions.length) {
+        setToast({
+          title: "Belum ada nilai ekskul",
+          message: "Guru Ekskul belum mengisi nilai untuk semester ini.",
+          variant: "error",
+        });
+        return;
+      }
+      const byActivity = new Map(
+        suggestions.map((item) => [item.extracurricular_id, item] as const),
+      );
+      setForm((current) => ({
+        ...current,
+        extracurriculars: current.extracurriculars.map((item) => {
+          const suggestion = item.extracurricular_id
+            ? byActivity.get(item.extracurricular_id)
+            : undefined;
+          return suggestion
+            ? {
+                ...item,
+                score: suggestion.score || "",
+                description: suggestion.description || "",
+              }
+            : item;
+        }),
+      }));
+      setToast({
+        title: "Nilai ekskul ditarik",
+        message: `${suggestions.length} nilai tersedia. Periksa kembali lalu simpan rapor.`,
+        variant: "success",
+      });
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal menarik nilai",
+        message: errorMessage(error, "Nilai ekskul gagal diambil. Silakan coba lagi."),
         variant: "error",
       }),
   });
@@ -1176,6 +1227,21 @@ export default function ERaporCardsPage() {
                       {" "}Daftar dari Master Data untuk tahun ajaran ini; nilai dan keterangan opsional
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    className="button-with-icon"
+                    disabled={
+                      pullExtracurricularGrades.isPending ||
+                      cardQuery.data?.status === "FINAL" ||
+                      !studentId
+                    }
+                    onClick={() => pullExtracurricularGrades.mutate()}
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    {pullExtracurricularGrades.isPending
+                      ? "Menarik..."
+                      : "Tarik nilai ekskul"}
+                  </button>
                 </div>
                 <div className="erapor-table-wrap">
                   <table className="reports-table erapor-subject-table">

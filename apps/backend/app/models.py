@@ -32,6 +32,7 @@ from app.services.subject_order import DEFAULT_SUBJECT_SORT_ORDER
 class Role(str, enum.Enum):
     ADMIN = "ADMIN"
     GURU = "GURU"
+    GURU_EKSKUL = "GURU_EKSKUL"
 
 
 class AttendanceStatus(str, enum.Enum):
@@ -893,3 +894,169 @@ class ReportCardExtracurricular(Base):
     extracurricular: Mapped[Extracurricular | None] = relationship(
         back_populates="report_rows"
     )
+
+
+class ExtracurricularAdvisor(Base):
+    """Guru yang menjadi pembina sebuah ekstrakurikuler."""
+
+    __tablename__ = "extracurricular_advisors"
+    extracurricular_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="CASCADE"), primary_key=True
+    )
+    teacher_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("teachers.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    teacher: Mapped[Teacher] = relationship()
+
+
+class ExtracurricularParticipant(Base):
+    """Siswa yang mengikuti ekstrakurikuler pada tahun ajarannya."""
+
+    __tablename__ = "extracurricular_participants"
+    __table_args__ = (
+        UniqueConstraint(
+            "extracurricular_id",
+            "student_id",
+            name="uq_extracurricular_participants_activity_student",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    extracurricular_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="CASCADE"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    student: Mapped[Student] = relationship()
+
+
+class ExtracurricularSchedule(Base):
+    """Slot jadwal mingguan ekstrakurikuler."""
+
+    __tablename__ = "extracurricular_schedules"
+    __table_args__ = (
+        CheckConstraint(
+            "start_time < end_time", name="ck_extracurricular_schedules_time_order"
+        ),
+        CheckConstraint(
+            "day_of_week BETWEEN 0 AND 6",
+            name="ck_extracurricular_schedules_day",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    extracurricular_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="CASCADE"), index=True
+    )
+    day_of_week: Mapped[int] = mapped_column(Integer)
+    start_time: Mapped[time] = mapped_column(Time)
+    end_time: Mapped[time] = mapped_column(Time)
+    location: Mapped[str | None] = mapped_column(String(150))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class ExtracurricularMeeting(Base):
+    """Satu pertemuan/kegiatan yang menjadi cakupan absensi."""
+
+    __tablename__ = "extracurricular_meetings"
+    __table_args__ = (
+        UniqueConstraint(
+            "extracurricular_id",
+            "meeting_date",
+            "start_time",
+            name="uq_extracurricular_meetings_activity_date_start",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    extracurricular_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="CASCADE"), index=True
+    )
+    schedule_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("extracurricular_schedules.id", ondelete="SET NULL"), index=True
+    )
+    meeting_date: Mapped[date] = mapped_column(Date, index=True)
+    start_time: Mapped[time] = mapped_column(Time)
+    end_time: Mapped[time] = mapped_column(Time)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class ExtracurricularAttendance(Base):
+    __tablename__ = "extracurricular_attendances"
+    __table_args__ = (
+        UniqueConstraint(
+            "meeting_id",
+            "student_id",
+            name="uq_extracurricular_attendances_meeting_student",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurricular_meetings.id", ondelete="CASCADE"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[AttendanceStatus | None] = mapped_column(
+        Enum(AttendanceStatus, name="attendance_status"), nullable=True
+    )
+    note: Mapped[str | None] = mapped_column(String(255))
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    student: Mapped[Student] = relationship()
+
+
+class ExtracurricularGrade(Base):
+    __tablename__ = "extracurricular_grades"
+    __table_args__ = (
+        UniqueConstraint(
+            "extracurricular_id",
+            "student_id",
+            "semester",
+            name="uq_extracurricular_grades_activity_student_semester",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    extracurricular_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracurriculars.id", ondelete="CASCADE"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    semester: Mapped[Semester] = mapped_column(Enum(Semester, name="semester"))
+    score: Mapped[str | None] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(String(255))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    student: Mapped[Student] = relationship()

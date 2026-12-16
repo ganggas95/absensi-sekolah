@@ -50,14 +50,16 @@ export default function MasterDataForm({
                 <input type="password" placeholder={editing ? "Password baru (opsional)" : "Password"}
                        value={value("password")} onChange={(event) => onChange("password", event.target.value)}
                        required={!editing} minLength={6}/>
-                <select value={value("role") || "GURU"} onChange={(event) => onChange("role", event.target.value)}>
-                    <option value="GURU">Guru</option><option value="ADMIN">Admin</option>
+                <select aria-label="Role akun" value={value("role") || "GURU"} onChange={(event) => onChange("role", event.target.value)}>
+                    <option value="GURU">Guru</option>
+                    <option value="GURU_EKSKUL">Guru Ekskul</option>
+                    <option value="ADMIN">Admin</option>
                 </select>
             </>}
             {resource === "teachers" && <>
                 <select autoFocus value={value("user_id")} onChange={(event) => onChange("user_id", event.target.value)} required>
                     <option value="">Pilih akun Guru</option>
-                    {options.users?.filter((user) => user.role === "GURU" && user.is_active).map((user) =>
+                    {options.users?.filter((user) => (user.role === "GURU" || user.role === "GURU_EKSKUL") && user.is_active).map((user) =>
                         <option key={user.id} value={user.id}>{user.full_name} ({user.username})</option>)}
                 </select>
                 <input placeholder="NIP (opsional)" value={value("nip")}

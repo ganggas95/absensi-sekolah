@@ -94,6 +94,19 @@
     font-weight: 600;
 }
 
+.erapor-context-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.erapor-context-save {
+    margin-left: auto;
+    min-width: 112px;
+}
+
 .erapor-grade-heading .erapor-grade-interval {
     display: grid;
     flex: 1 0 100%;
@@ -235,6 +248,15 @@
     .erapor-selectors,
     .erapor-form-grid {
         grid-template-columns: 1fr;
+    }
+
+    .erapor-context-footer {
+        align-items: stretch;
+    }
+
+    .erapor-context-save {
+        width: 100%;
+        margin-left: 0;
     }
 
     .erapor-subject-toolbar {

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.attendance import ATTENDANCE_TIMEZONE
 from app.core.config import get_settings
 from app.db import get_db
-from app.deps import current_user, get_network_ip, is_school_network, require_admin
+from app.deps import require_admin_or_guru, get_network_ip, is_school_network, require_admin
 from app.models import (
     AcademicYear,
     AttendanceStatus,
@@ -115,7 +115,7 @@ def _find_record(db: Session, teacher: Teacher, today: date) -> TeacherAttendanc
 @router.get("/today", response_model=TeacherTodayOut)
 def get_today(
     request: Request,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     teacher = _current_teacher(user, db)
@@ -197,7 +197,7 @@ def _guard(request: Request, db: Session, user: User):
 @router.post("/check-in", response_model=TeacherAttendanceOut)
 def check_in(
     request: Request,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     teacher, ip, now_utc, now_local, schedules = _guard(request, db, user)
@@ -240,7 +240,7 @@ def check_in(
 @router.post("/check-out", response_model=TeacherAttendanceOut)
 def check_out(
     request: Request,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     teacher, ip, now_utc, now_local, schedules = _guard(request, db, user)

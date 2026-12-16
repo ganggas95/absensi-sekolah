@@ -204,6 +204,203 @@ class ExtracurricularMasterOut(ExtracurricularCreate):
     id: uuid.UUID
 
 
+class ExtracurricularAdvisorCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    teacher_id: uuid.UUID
+
+
+class ExtracurricularAdvisorOut(BaseModel):
+    teacher_id: uuid.UUID
+    full_name: str
+    username: str
+    nip: str | None = None
+    role: Role
+    is_active: bool
+
+
+class ExtracurricularParticipantOut(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nis: str | None = None
+    nisn: str | None = None
+    rombel_name: str | None = None
+    is_active: bool
+
+
+class ExtracurricularParticipantsAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_students(self) -> Self:
+        if len(self.student_ids) != len(set(self.student_ids)):
+            raise ValueError("Siswa yang dipilih tidak boleh duplikat")
+        return self
+
+
+class ExtracurricularScheduleCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    extracurricular_id: uuid.UUID
+    day_of_week: int = Field(ge=0, le=6)
+    start_time: time
+    end_time: time
+    location: str | None = Field(default=None, max_length=150)
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_time(self) -> Self:
+        if self.start_time >= self.end_time:
+            raise ValueError("Waktu selesai harus setelah waktu mulai")
+        return self
+
+
+class ExtracurricularScheduleUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    day_of_week: int | None = Field(default=None, ge=0, le=6)
+    start_time: time | None = None
+    end_time: time | None = None
+    location: str | None = Field(default=None, max_length=150)
+    is_active: bool | None = None
+
+
+class ExtracurricularScheduleOut(BaseModel):
+    id: uuid.UUID
+    extracurricular_id: uuid.UUID
+    extracurricular_name: str
+    academic_year_id: uuid.UUID
+    academic_year_name: str
+    day_of_week: int
+    start_time: time
+    end_time: time
+    location: str | None = None
+    is_active: bool
+
+
+class ExtracurricularWorkspaceItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    academic_year_id: uuid.UUID
+    academic_year_name: str
+    academic_year_active: bool
+    is_active: bool
+    participant_count: int
+    active_participant_count: int
+    schedule_count: int
+    can_manage: bool = True
+
+
+class ExtracurricularMeetingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meeting_date: date_type
+    schedule_id: uuid.UUID | None = None
+    start_time: time | None = None
+    end_time: time | None = None
+
+    @model_validator(mode="after")
+    def validate_slot(self) -> Self:
+        if self.schedule_id is None:
+            if self.start_time is None or self.end_time is None:
+                raise ValueError("Waktu mulai dan selesai wajib diisi untuk pertemuan tambahan")
+        if self.start_time and self.end_time and self.start_time >= self.end_time:
+            raise ValueError("Waktu selesai harus setelah waktu mulai")
+        return self
+
+
+class ExtracurricularMeetingSummary(BaseModel):
+    id: uuid.UUID
+    extracurricular_id: uuid.UUID
+    schedule_id: uuid.UUID | None = None
+    meeting_date: date_type
+    start_time: time
+    end_time: time
+    total_students: int
+    recorded_students: int
+
+
+class ExtracurricularAttendanceOut(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    rombel_name: str | None = None
+    status: AttendanceStatus | None = None
+    note: str | None = None
+    recorded_at: datetime | None = None
+
+
+class ExtracurricularMeetingOut(ExtracurricularMeetingSummary):
+    attendance: list[ExtracurricularAttendanceOut] = Field(default_factory=list)
+
+
+class ExtracurricularAttendanceEntry(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    student_id: uuid.UUID
+    status: AttendanceStatus | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ExtracurricularAttendanceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[ExtracurricularAttendanceEntry] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_students(self) -> Self:
+        student_ids = [entry.student_id for entry in self.entries]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValueError("Siswa dalam absensi tidak boleh duplikat")
+        return self
+
+
+class ExtracurricularGradeOut(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    rombel_name: str | None = None
+    is_active: bool
+    score: str | None = None
+    description: str | None = None
+    locked: bool = False
+
+
+class ExtracurricularGradesOut(BaseModel):
+    extracurricular_id: uuid.UUID
+    semester: Semester
+    items: list[ExtracurricularGradeOut] = Field(default_factory=list)
+
+
+class ExtracurricularGradeIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    student_id: uuid.UUID
+    score: str | None = Field(default=None, max_length=30)
+    description: str | None = Field(default=None, max_length=255)
+
+
+class ExtracurricularGradesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ExtracurricularGradeIn]
+
+    @model_validator(mode="after")
+    def validate_students(self) -> Self:
+        student_ids = [item.student_id for item in self.items]
+        if len(student_ids) != len(set(student_ids)):
+            raise ValueError("Siswa dalam daftar nilai tidak boleh duplikat")
+        return self
+
+
+class ExtracurricularGradeSuggestion(BaseModel):
+    extracurricular_id: uuid.UUID
+    name: str
+    score: str | None = None
+    description: str | None = None
+
+
 class ExamPeriodCreate(BaseModel):
     academic_year_id: uuid.UUID
     period_type: ExamPeriodType

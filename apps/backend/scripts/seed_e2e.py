@@ -67,15 +67,31 @@ def main() -> None:
             full_name="E2E Wali",
             role=Role.GURU,
         )
+        ekskul_teacher_user = User(
+            username="e2e-ekskul",
+            hashed_password=hash_password("e2e-ekskul-pass"),
+            full_name="E2E Pembina Ekskul",
+            role=Role.GURU_EKSKUL,
+        )
         year = AcademicYear(year_name="2098/2099", is_active=True)
         db.add_all(
-            [admin, teacher_user, subject_teacher_user, homeroom_teacher_user, year]
+            [
+                admin,
+                teacher_user,
+                subject_teacher_user,
+                homeroom_teacher_user,
+                ekskul_teacher_user,
+                year,
+            ]
         )
         db.flush()
 
         teacher = Teacher(user_id=teacher_user.id, nip="E2E-001")
         subject_teacher = Teacher(user_id=subject_teacher_user.id, nip="E2E-002")
         homeroom_teacher = Teacher(user_id=homeroom_teacher_user.id, nip="E2E-003")
+        ekskul_teacher = Teacher(
+            user_id=ekskul_teacher_user.id, nip="E2E-004"
+        )
         rombel = Rombel(name="E2E Kelas 7A", academic_year_id=year.id)
         rombel_combined = Rombel(
             name="E2E Kelas 7B",
@@ -97,6 +113,7 @@ def main() -> None:
                 teacher,
                 subject_teacher,
                 homeroom_teacher,
+                ekskul_teacher,
                 rombel,
                 rombel_combined,
                 rombel_subject_c,
@@ -159,7 +176,13 @@ def main() -> None:
             end_date=today + timedelta(days=14),
         )
         db.add_all(
-            [student, report_student, *extra_students, second_homeroom_student, period]
+            [
+                student,
+                report_student,
+                *extra_students,
+                second_homeroom_student,
+                period,
+            ]
         )
         db.flush()
 

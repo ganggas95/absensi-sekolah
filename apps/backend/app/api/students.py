@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.management_pagination import paginate
 from app.db import get_db
-from app.deps import current_user, require_admin
+from app.deps import require_admin_or_guru, require_admin
 from app.models import Rombel, Student, StudentFace, User
 from app.photo_storage import (
     MAX_PHOTO_PIXELS,
@@ -54,7 +54,7 @@ def list_students(
     page: int | None = Query(None, ge=1),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = db.query(Student).outerjoin(Rombel).filter(Student.is_active.is_(True))
@@ -219,7 +219,7 @@ def upload_student_photo(
 
 
 @router.get("/students/photos/{photo_id}")
-def get_student_photo(photo_id: UUID, _: User = Depends(current_user)):
+def get_student_photo(photo_id: UUID, _: User = Depends(require_admin_or_guru)):
     photo_path = PHOTO_STORAGE_DIR / f"{photo_id}.jpg"
     if not photo_path.is_file():
         raise HTTPException(status_code=404, detail="Foto siswa tidak ditemukan")

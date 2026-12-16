@@ -643,14 +643,25 @@ export default function ERaporInputPage() {
               {selectedRombel.name} · {selectedSubject.name}
             </p>
           )}
-          {overview.data && (
-            <div className="erapor-progress">
-              <span>{overview.data.students} siswa</span>
-              <span>{overview.data.cards} rapor</span>
-              <span>{overview.data.finalized} final</span>
-              <span>{overview.data.draft} draft</span>
-            </div>
-          )}
+          <div className="erapor-context-footer">
+            {overview.data && (
+              <div className="erapor-progress">
+                <span>{overview.data.students} siswa</span>
+                <span>{overview.data.cards} rapor</span>
+                <span>{overview.data.finalized} final</span>
+                <span>{overview.data.draft} draft</span>
+              </div>
+            )}
+            <button
+              type="submit"
+              className="button-with-icon erapor-context-save"
+              disabled={!matrixReady || !activeDraft || save.isPending}
+              title="Simpan nilai dan hitung ulang predikat siswa"
+            >
+              <Save size={16} aria-hidden="true" />
+              {save.isPending ? "Menyimpan..." : "Simpan"}
+            </button>
+          </div>
         </section>
 
         {isAdmin && recentGrades.data?.items.length ? (

@@ -1,0 +1,503 @@
+.ekskul-page {
+    display: grid;
+    gap: 18px;
+}
+
+.ekskul-page .panel {
+    padding: 18px;
+}
+
+.ekskul-back {
+    width: fit-content;
+}
+
+a.button-with-icon {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color .18s ease;
+}
+
+a.button-with-icon:hover {
+    background: var(--blue-hover);
+}
+
+a.button-with-icon.neutral-link,
+.neutral-link {
+    background: var(--neutral-button);
+    color: var(--ink);
+}
+
+a.button-with-icon.neutral-link:hover,
+.neutral-link:hover {
+    background: var(--neutral-button-hover);
+}
+
+button.danger-button,
+a.danger-button {
+    background: var(--danger);
+    color: #fff;
+}
+
+button.danger-button:hover:not(:disabled) {
+    background: var(--danger-hover);
+}
+
+.action-cell a.button-with-icon {
+    white-space: nowrap;
+}
+
+.ekskul-page label > span,
+.ekskul-modal-form label > span,
+.ekskul-page .ekskul-inline-form label > span {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.ekskul-page input:disabled,
+.ekskul-page select:disabled {
+    background: #f1f4f9;
+    color: #7b8599;
+}
+
+.ekskul-hero,
+.ekskul-toolbar-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.ekskul-hero h3,
+.ekskul-toolbar-panel h3 {
+    margin: 2px 0 7px;
+    font-size: 19px;
+}
+
+.ekskul-status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #eef1f5;
+    color: #596579;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ekskul-status-active {
+    background: #e3f5ed;
+    color: #067647;
+}
+
+.ekskul-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.ekskul-inline-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: end;
+    margin: 14px 0;
+}
+
+.ekskul-inline-form label {
+    min-width: 0;
+}
+
+.ekskul-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.ekskul-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #fbfcfe;
+}
+
+.ekskul-list-item > div {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.ekskul-list-item strong {
+    overflow-wrap: anywhere;
+}
+
+.ekskul-list-item span,
+.ekskul-student span {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.ekskul-list-item.is-inactive,
+.ekskul-slot.is-inactive,
+.ekskul-card.is-inactive {
+    opacity: .65;
+}
+
+.ekskul-search {
+    margin-top: 14px;
+}
+
+.empty-state.compact {
+    padding: 18px 10px;
+}
+
+.ekskul-modal-form {
+    display: grid;
+    gap: 14px;
+}
+
+.ekskul-candidates {
+    display: grid;
+    gap: 6px;
+    max-height: min(48vh, 360px);
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.ekskul-candidate {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.ekskul-candidate span {
+    display: grid;
+    gap: 3px;
+}
+
+.ekskul-candidate small {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.ekskul-toolbar-actions {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.ekskul-toolbar-actions label {
+    min-width: min(240px, 100%);
+}
+
+.ekskul-toolbar-actions label > span {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.ekskul-week-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(150px, 1fr));
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.ekskul-day-column {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #f8fafd;
+}
+
+.ekskul-day-column h3,
+.ekskul-readonly-day h3 {
+    margin: 0 0 3px;
+    font-size: 13px;
+}
+
+.ekskul-day-empty {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.ekskul-slot {
+    display: grid;
+    gap: 4px;
+    padding: 10px;
+    border: 1px solid #dce4f2;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 2px 6px #1720330a;
+}
+
+.ekskul-slot strong {
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.ekskul-slot small {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.ekskul-slot-time {
+    color: var(--blue);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ekskul-slot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+}
+
+.ekskul-slot-actions button {
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: 10px;
+}
+
+.ekskul-readonly-day {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+}
+
+.ekskul-section-heading {
+    margin-bottom: 10px;
+}
+
+.ekskul-section-heading h3 {
+    margin: 0;
+}
+
+.ekskul-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+    gap: 14px;
+}
+
+.ekskul-card {
+    display: grid;
+    gap: 10px;
+}
+
+.ekskul-card-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ekskul-card h4 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.ekskul-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ekskul-meeting-form {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+    margin-top: 14px;
+}
+
+.ekskul-meeting-form button {
+    width: 100%;
+}
+
+.ekskul-meeting-panel {
+    border-color: #cbd9ff;
+}
+
+.ekskul-meeting-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 13px;
+}
+
+.ekskul-attendance-list,
+.ekskul-grade-list,
+.ekskul-history {
+    display: grid;
+    gap: 8px;
+}
+
+.ekskul-attendance-row,
+.ekskul-grade-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1.25fr) minmax(150px, .8fr) minmax(150px, 1fr);
+    gap: 12px;
+    align-items: end;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #fbfcfe;
+}
+
+.ekskul-student {
+    display: grid;
+    gap: 3px;
+    align-self: center;
+    min-width: 0;
+}
+
+.ekskul-student strong {
+    overflow-wrap: anywhere;
+}
+
+.ekskul-note-field,
+.ekskul-grade-description {
+    min-width: 0;
+}
+
+.ekskul-grade-row.is-locked {
+    background: #f1f4f9;
+}
+
+.ekskul-save-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 14px;
+}
+
+.ekskul-grade-hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f9ff;
+    border-color: #dbe5ff;
+    font-size: 12px;
+}
+
+.ekskul-grade-hint > div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #3c4a63;
+}
+
+.ekskul-history-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 54px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #fbfcfe;
+    color: var(--ink);
+    text-align: left;
+}
+
+.ekskul-history-item:hover:not(:disabled) {
+    background: #f0f4fc;
+}
+
+.ekskul-history-item > span {
+    display: grid;
+    gap: 3px;
+}
+
+.ekskul-history-item small {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+@media (max-width: 850px) {
+    .ekskul-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .ekskul-meeting-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ekskul-week-grid {
+        grid-template-columns: repeat(7, minmax(170px, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .ekskul-page .panel {
+        padding: 14px;
+    }
+
+    .ekskul-inline-form,
+    .ekskul-meeting-form,
+    .ekskul-attendance-row,
+    .ekskul-grade-row {
+        grid-template-columns: 1fr;
+    }
+
+    .ekskul-meeting-form button,
+    .ekskul-inline-form button {
+        width: 100%;
+    }
+
+    .ekskul-hero,
+    .ekskul-toolbar-panel {
+        align-items: flex-start;
+    }
+
+    .ekskul-toolbar-actions {
+        width: 100%;
+    }
+
+    .ekskul-toolbar-actions label {
+        width: 100%;
+    }
+
+    .ekskul-toolbar-actions button {
+        width: 100%;
+    }
+
+    .ekskul-week-grid {
+        grid-template-columns: 1fr;
+    }
+}

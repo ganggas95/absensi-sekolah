@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import get_db
-from app.deps import current_user
+from app.deps import require_admin_or_guru
 from app.models import AcademicYear, ExamPeriod, ExamPeriodType, Rombel, Student, User
 from app.schemas import (
     ExamCardBatchRequest,
@@ -28,7 +28,7 @@ MAX_CARDS_PER_EXPORT = 500
 @router.get("/preview/{student_id}", response_model=StudentCardPreview)
 def preview_student_card(
     student_id: UUID,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     student = (
@@ -48,7 +48,7 @@ def preview_student_card(
 @router.get("/export/{student_id}")
 def export_student_card(
     student_id: UUID,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     student = (
@@ -68,7 +68,7 @@ def export_student_card(
 @router.post("/batch-print")
 def export_student_cards(
     payload: StudentCardBatchRequest,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = (
@@ -110,7 +110,7 @@ def preview_exam_card(
     exam_period_id: UUID,
     rombel_id: UUID,
     student_id: UUID,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     rombel, details = _get_exam_card_details(exam_period_id, rombel_id, db)
@@ -146,7 +146,7 @@ def export_exam_card(
     exam_period_id: UUID,
     rombel_id: UUID,
     student_id: UUID,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     rombel, details = _get_exam_card_details(exam_period_id, rombel_id, db)
@@ -170,7 +170,7 @@ def export_exam_card(
 @router.post("/exams/batch-print")
 def export_exam_cards(
     payload: ExamCardBatchRequest,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     rombel, details = _get_exam_card_details(

@@ -77,6 +77,14 @@ tidak membutuhkan internet saat runtime. Konfigurasi, kalibrasi threshold,
 kebijakan privasi, dan troubleshooting ada di
 [`docs/face-attendance.md`](docs/face-attendance.md).
 
+### Guru Ekskul
+
+Admin dapat membuat akun dengan peran **Guru Ekskul**, melengkapinya dengan profil guru, lalu menetapkannya sebagai pembina di **Master Data → Ekstrakurikuler → Kelola**. Dari halaman yang sama admin menambahkan siswa peserta. Jadwal mingguan dikelola di **Data Jadwal → Jadwal Ekskul**. Server menolak slot yang bertabrakan dengan jadwal mengajar pembina atau jadwal ekskul lain yang ia bina.
+
+Guru Ekskul login ke ruang kerja `/ekskul` untuk membuka pertemuan, mencatat kehadiran peserta, dan mengisi nilai per semester. Daftar hadir dibekukan saat pertemuan dibuka, sehingga perubahan peserta atau jadwal tidak mengubah riwayat. Nilai terkunci untuk siswa yang rapornya sudah final. Nilai yang diisi guru dapat ditarik ke formulir rapor admin melalui tombol **Tarik nilai ekskul**; nilai tidak disinkronkan diam-diam.
+
+Migrasi terkait: `0023_guru_ekskul`.
+
 ### Konfigurasi sekolah
 
 Admin dapat mengubah identitas sekolah, logo, NPSN, visi/misi, dan riwayat kepala sekolah melalui **Master Data → Konfigurasi Sekolah**. Profil juga menyimpan nama yayasan, akreditasi, kontak, dan tempat rapor untuk header/catatan kaki rapor. Profil dipakai oleh sidebar, halaman login, pratinjau/PDF kartu, dan PDF E-Rapor. Logo disimpan di `MEDIA_DIR/school` pada volume media yang sama dengan foto siswa. Riwayat kepala sekolah memakai rentang tanggal; rapor menyimpan snapshot nama/NIP kepala sekolah saat finalisasi.
@@ -104,7 +112,7 @@ Konfigurasi environment:
 
 Predikat dihitung dari KKM mapel. Tanpa Panjang Interval dipakai aturan lama **A ≥ KKM+10, B ≥ KKM, C ≥ KKM−10, D < KKM−10**. Bila Panjang Interval diisi, dipakai **D < KKM, C ≤ KKM + interval, B ≤ KKM + 2×interval, A selebihnya** dengan dua batas turunan dibulatkan setengah ke atas ke bilangan bulat. Bila KKM kosong dipakai fallback 90/80/70. Rapor `DRAFT` dihitung ulang oleh migrasi `0019_predicate_from_kkm`, sedangkan `FINAL` tetap snapshot historis.
 
-Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`, `0022_interval_length`.
+Migrasi terkait: `0013_erapor`, `0014_erapor_headmaster_backfill`, `0015_kkm_rapor`, `0016_ekstrakurikuler`, `0017_subject_erapor_order`, `0018_report_paper_settings`, `0019_predicate_from_kkm`, `0020_erapor_settings`, `0021_erapor_snapshots`, `0022_interval_length`, `0023_guru_ekskul`.
 
 ## Menjalankan lokal
 

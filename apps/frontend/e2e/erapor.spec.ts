@@ -131,6 +131,19 @@ test("saving a Panjang Interval stores the rounded grade bands", async ({
   await expect(first.locator('[data-label="Predikat"]')).toHaveText("C");
   await expect(second.locator('[data-label="Predikat"]')).toHaveText("B");
 
+  // Simpan dari kartu Konteks Nilai harus menghitung ulang predikat yang
+  // tersimpan meskipun input nilai siswa tidak diubah.
+  await page.getByLabel("KKM mapel").fill("65");
+  const recalculated = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/v1/erapor/grades") &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: "Simpan", exact: true }).click();
+  expect((await recalculated).ok()).toBe(true);
+  await expect(first.locator('[data-label="Predikat"]')).toHaveText("C");
+  await expect(second.locator('[data-label="Predikat"]')).toHaveText("C");
+
   // Restore the legacy KKM-only scale so later tests start from a known state.
   await page.getByLabel("Panjang interval").fill("");
   await page.getByLabel("KKM mapel").fill("70");

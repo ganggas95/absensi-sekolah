@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.management_pagination import paginate
 from app.db import get_db
-from app.deps import current_user, require_admin
+from app.deps import require_admin
 from app.models import Role, Subject, Teacher, User
 from app.schemas import (
     PaginatedResponse,
@@ -164,9 +164,14 @@ def create_teacher(
     db: Session = Depends(get_db),
 ):
     user = db.get(User, payload.user_id)
-    if not user or user.role != Role.GURU or not user.is_active:
+    if (
+        not user
+        or user.role not in (Role.GURU, Role.GURU_EKSKUL)
+        or not user.is_active
+    ):
         raise HTTPException(
-            status_code=422, detail="User aktif dengan role GURU wajib dipilih"
+            status_code=422,
+            detail="User aktif dengan role Guru atau Guru Ekskul wajib dipilih",
         )
     if db.query(Teacher).filter(Teacher.user_id == payload.user_id).first():
         raise HTTPException(status_code=409, detail="User sudah memiliki profil Guru")
@@ -192,9 +197,10 @@ def update_teacher(
     values = payload.model_dump(exclude_unset=True)
     if "user_id" in values:
         user = db.get(User, values["user_id"])
-        if not user or user.role != Role.GURU or not user.is_active:
+        if not user or user.role not in (Role.GURU, Role.GURU_EKSKUL) or not user.is_active:
             raise HTTPException(
-                status_code=422, detail="User aktif dengan role GURU wajib dipilih"
+                status_code=422,
+                detail="User aktif dengan role Guru atau Guru Ekskul wajib dipilih",
             )
         if (
             db.query(Teacher)

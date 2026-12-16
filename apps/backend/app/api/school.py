@@ -6,11 +6,16 @@ from sqlalchemy.orm import Session
 
 from app.api.management_pagination import paginate
 from app.db import get_db
-from app.deps import current_user, require_admin
+from app.deps import require_admin_or_guru, require_admin
 from app.models import (
     AcademicYear,
     ExamPeriod,
     Extracurricular,
+    ExtracurricularAdvisor,
+    ExtracurricularGrade,
+    ExtracurricularMeeting,
+    ExtracurricularParticipant,
+    ExtracurricularSchedule,
     ReportCard,
     ReportCardExtracurricular,
     Rombel,
@@ -227,6 +232,26 @@ def update_extracurricular(
                 status_code=409,
                 detail="Tahun ajaran tidak dapat diubah karena ekskul sudah dipakai rapor",
             )
+        has_activity_data = any(
+            db.query(model)
+            .filter(model.extracurricular_id == item.id)
+            .first()
+            for model in (
+                ExtracurricularAdvisor,
+                ExtracurricularParticipant,
+                ExtracurricularSchedule,
+                ExtracurricularMeeting,
+                ExtracurricularGrade,
+            )
+        )
+        if has_activity_data:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Tahun ajaran tidak dapat diubah karena ekskul sudah memiliki "
+                    "pembina, peserta, jadwal, absensi, atau nilai"
+                ),
+            )
     _validate_extracurricular_year(db, target_year)
     if _extracurricular_duplicate(db, target_year, target_name, item.id):
         raise HTTPException(
@@ -373,7 +398,7 @@ def list_rombels(
     without_homeroom_teacher: bool = False,
     page: int | None = Query(None, ge=1),
     limit: int = Query(10, ge=1, le=100),
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = (

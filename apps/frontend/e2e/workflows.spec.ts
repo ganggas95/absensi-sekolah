@@ -49,7 +49,8 @@ test("creates a subject and student and verifies both persist after reload", asy
   await page.getByRole("button", { name: "Tambah Siswa" }).click();
   await page.getByPlaceholder("NIS (opsional)").fill(`NIS-${suffix}`);
   await page.getByPlaceholder("NISN (opsional)").fill(`E2E-${suffix}`);
-  await page.getByPlaceholder("Nama lengkap").fill(`Siswa E2E ${suffix}`);
+  const studentName = `Siswa E2E ${suffix}`;
+  await page.getByPlaceholder("Nama lengkap").fill(studentName);
   await page.getByPlaceholder("Nama orang tua/wali (opsional)").fill(`Orang Tua ${suffix}`);
   await page.locator('input[type="file"]').setInputFiles({
     name: "invalid.png",
@@ -65,9 +66,12 @@ test("creates a subject and student and verifies both persist after reload", asy
   await studentDialog.locator("form select").nth(0).selectOption("L");
   await studentDialog.locator("form select").nth(1).selectOption({ label: "E2E Kelas 7A" });
   await page.getByRole("button", { name: "Simpan" }).click();
-  await expect(page.getByText(`Siswa E2E ${suffix}`)).toBeVisible();
+  await expect(studentDialog).toBeHidden();
+  await page.getByRole("searchbox", { name: "Cari Siswa" }).fill(studentName);
+  await expect(page.locator("tbody tr").filter({ hasText: studentName })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(`Siswa E2E ${suffix}`)).toBeVisible();
+  await page.getByRole("searchbox", { name: "Cari Siswa" }).fill(studentName);
+  await expect(page.locator("tbody tr").filter({ hasText: studentName })).toBeVisible();
 });
 
 test("sorts subjects by e-Rapor order in Master Data", async ({ page }) => {

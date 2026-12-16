@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import current_user, require_admin
+from app.deps import require_admin_or_guru, require_admin
 from app.models import (
     AcademicYear,
     ExamPeriod,
@@ -61,7 +61,7 @@ def validate_schedule_break(
 
 @router.get("/breaks", response_model=list[ScheduleBreakOut])
 def list_schedule_breaks(
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     return db.query(ScheduleBreak).order_by(
@@ -274,7 +274,7 @@ def list_schedule_events(
     day_of_week: int | None = Query(default=None, ge=0, le=6),
     page: int | None = Query(default=None, ge=1),
     limit: int | None = Query(default=None, ge=1, le=100),
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = db.query(ScheduleEvent)
@@ -328,7 +328,7 @@ def list_schedule_events(
 @router.get("/exam-periods", response_model=list[ExamPeriodOut])
 def list_exam_periods(
     academic_year_id: UUID | None = None,
-    _: User = Depends(current_user),
+    _: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = db.query(ExamPeriod)

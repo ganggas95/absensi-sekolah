@@ -4,6 +4,7 @@ from app.api.attendance import router as attendance_router
 from app.api.auth import router as auth_router
 from app.api.cards import router as cards_router
 from app.api.erapor import router as erapor_router
+from app.api.extracurriculars import router as extracurriculars_router
 from app.api.faces import router as faces_router
 from app.api.reports import router as reports_router
 from app.api.school import router as school_router
@@ -30,5 +31,6 @@ for feature_router in (
     cards_router,
     reports_router,
     erapor_router,
+    extracurriculars_router,
 ):
     router.include_router(feature_router)

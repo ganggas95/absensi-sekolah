@@ -5,4 +5,5 @@ export * from "./management";
 export * from "./schedule";
 export * from "./user";
 export * from "./erapor";
+export * from "./extracurricular";
 export * from "./school";

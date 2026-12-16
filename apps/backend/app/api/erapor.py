@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.db import get_db
-from app.deps import current_user, require_admin
+from app.deps import require_admin_or_guru, require_admin
 from app.models import (
     AcademicYear,
     ERaporSettingsAudit,
+    Extracurricular,
+    ExtracurricularGrade,
     ReportCard,
     ReportCardSubject,
     ReportStatus,
@@ -44,6 +46,7 @@ from app.schemas import (
     ERaporSettingsOut,
     ERaporSettingsPreviewOut,
     ERaporSettingsUpdate,
+    ExtracurricularGradeSuggestion,
     GradeMatrixOut,
     GradeMatrixStudent,
     PaginatedResponse,
@@ -337,7 +340,7 @@ def erapor_profile(
 @router.get("/context", response_model=ERaporContextOut)
 def erapor_context(
     academic_year_id: UUID | None = Query(None),
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     scope = resolve_erapor_scope(db, current)
@@ -368,7 +371,7 @@ def erapor_context(
 
 @router.get("/homeroom/context", response_model=ERaporHomeroomContextOut)
 def erapor_homeroom_context(
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     rombels_query = (
@@ -408,7 +411,7 @@ def erapor_homeroom_students(
     academic_year_id: UUID,
     semester: Semester,
     rombel_id: UUID,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     _, rombel = _validate_context(db, academic_year_id, rombel_id)
@@ -446,7 +449,7 @@ def erapor_homeroom_students(
 def save_homeroom_student(
     student_id: UUID,
     payload: ERaporHomeroomUpdate,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     year, rombel = _validate_context(db, payload.academic_year_id, payload.rombel_id)
@@ -607,7 +610,7 @@ def list_subject_options(
     academic_year_id: UUID,
     rombel_id: UUID,
     semester: Semester | None = None,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
@@ -666,7 +669,7 @@ def overview(
     academic_year_id: UUID,
     semester: Semester,
     rombel_id: UUID,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
@@ -779,7 +782,7 @@ def grade_matrix(
     semester: Semester,
     rombel_id: UUID,
     subject_id: UUID,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
@@ -866,7 +869,7 @@ def grade_matrix(
 @router.put("/grades", response_model=BatchGradesOut)
 def save_grades(
     payload: BatchGradesRequest,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, payload.academic_year_id, payload.rombel_id)
@@ -1085,6 +1088,48 @@ def list_rapor_students(
     return ERaporRosterOut(items=rows, total=len(rows))
 
 
+@router.get(
+    "/cards/{student_id}/extracurricular-suggestions",
+    response_model=list[ExtracurricularGradeSuggestion],
+)
+def extracurricular_grade_suggestions(
+    student_id: UUID,
+    academic_year_id: UUID,
+    semester: Semester,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if not db.get(Student, student_id):
+        raise HTTPException(status_code=404, detail="Siswa tidak ditemukan")
+    rows = (
+        db.query(ExtracurricularGrade, Extracurricular)
+        .join(
+            Extracurricular,
+            Extracurricular.id == ExtracurricularGrade.extracurricular_id,
+        )
+        .filter(
+            ExtracurricularGrade.student_id == student_id,
+            ExtracurricularGrade.semester == semester,
+            Extracurricular.academic_year_id == academic_year_id,
+            or_(
+                ExtracurricularGrade.score.is_not(None),
+                ExtracurricularGrade.description.is_not(None),
+            ),
+        )
+        .order_by(Extracurricular.sort_order, Extracurricular.name)
+        .all()
+    )
+    return [
+        ExtracurricularGradeSuggestion(
+            extracurricular_id=activity.id,
+            name=activity.name,
+            score=grade.score,
+            description=grade.description,
+        )
+        for grade, activity in rows
+    ]
+
+
 @router.get("/cards/{student_id}", response_model=ReportCardOut)
 def get_report_card(
     student_id: UUID,
@@ -1252,7 +1297,7 @@ def export_report_card(
     student_id: UUID,
     academic_year_id: UUID,
     semester: Semester,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     card = get_card(db, student_id, academic_year_id, semester)

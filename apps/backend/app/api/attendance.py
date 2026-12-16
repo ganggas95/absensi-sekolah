@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db import get_db
-from app.deps import current_user
+from app.deps import require_admin_or_guru
 from app.models import (
     AttendanceConfig,
     AttendanceSession,
@@ -62,7 +62,7 @@ router = APIRouter(prefix="/api/v1/attendance")
 
 @router.get("/config", response_model=AttendanceConfigOut)
 def get_attendance_config(
-    _: User = Depends(current_user), db: Session = Depends(get_db)
+    _: User = Depends(require_admin_or_guru), db: Session = Depends(get_db)
 ):
     config = (
         db.query(AttendanceConfig).filter(AttendanceConfig.is_active.is_(True)).first()
@@ -76,7 +76,7 @@ def get_attendance_config(
 
 @router.get("/daily/schedules", response_model=list[ScheduleEventOut])
 def list_daily_schedules(
-    current: User = Depends(current_user), db: Session = Depends(get_db)
+    current: User = Depends(require_admin_or_guru), db: Session = Depends(get_db)
 ):
     today = datetime.now(ATTENDANCE_TIMEZONE).date()
     query = (
@@ -125,7 +125,7 @@ def _session_out(db: Session, session: AttendanceSession) -> AttendanceSessionOu
 @router.post("/daily/sessions/open", response_model=AttendanceSessionOut)
 def open_daily_session(
     payload: AttendanceSessionOpen,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     """Open (or reopen) the attendance session of a KBM schedule for today.
@@ -182,7 +182,7 @@ def open_daily_session(
 def list_daily_sessions(
     attendance_date: date | None = None,
     schedule_event_id: UUID | None = None,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = db.query(AttendanceSession).filter(
@@ -211,7 +211,7 @@ def list_daily_sessions(
 @router.post("/daily/sessions/{session_id}/close", response_model=AttendanceSessionOut)
 def close_daily_session(
     session_id: UUID,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     session = db.get(AttendanceSession, session_id)
@@ -230,7 +230,7 @@ def close_daily_session(
 @router.post("/daily/record", response_model=DailyOut)
 def record_daily(
     payload: DailyRecord,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     if not payload.id_siswa and not payload.student_id and not payload.nisn:
@@ -272,7 +272,7 @@ def verify_face_attendance(
     session_id: UUID = Form(...),
     image: UploadFile = File(...),
     check_in: bool = Form(True),
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     """Record attendance in an open session by matching one face photo.
@@ -296,7 +296,7 @@ def verify_face_attendance(
 def verify_face_attendance_bulk(
     session_id: UUID = Form(...),
     image: UploadFile = File(...),
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     """Preview attendance for every face in one classroom photo (no recording)."""
@@ -314,7 +314,7 @@ def verify_face_attendance_bulk(
 def scan_face_attendance_frame(
     session_id: UUID = Form(...),
     image: UploadFile = File(...),
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     """Scan one small camera frame for attendance; no recording, no photo stored."""
@@ -335,7 +335,7 @@ def scan_face_attendance_frame(
 @router.post("/face/record-bulk", response_model=BulkFaceRecordOut)
 def record_face_attendance_bulk(
     payload: BulkFaceRecordRequest,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     """Record the students the teacher selected after reviewing a bulk preview."""
@@ -351,7 +351,7 @@ def record_face_attendance_bulk(
 @router.get("/event/{schedule_event_id}", response_model=list[EventAttendanceOut])
 def list_event_attendance(
     schedule_event_id: UUID,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     event = db.get(ScheduleEvent, schedule_event_id)
@@ -385,7 +385,7 @@ def list_event_attendance(
 @router.post("/event/record", response_model=EventAttendanceOut)
 def record_event_attendance(
     payload: EventAttendanceRecord,
-    user: User = Depends(current_user),
+    user: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     event = db.get(ScheduleEvent, payload.schedule_event_id)
@@ -485,7 +485,7 @@ def list_daily(
     student_id: UUID | None = None,
     session_id: UUID | None = None,
     schedule_event_id: UUID | None = None,
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     query = db.query(DailyAttendance, Student.full_name).join(
@@ -535,7 +535,7 @@ def list_daily(
 
 @router.get("/teacher/dashboard-stats", response_model=TeacherDashboardStatsOut)
 def get_teacher_dashboard_stats(
-    current: User = Depends(current_user),
+    current: User = Depends(require_admin_or_guru),
     db: Session = Depends(get_db),
 ):
     teacher = None

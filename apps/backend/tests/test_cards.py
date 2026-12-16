@@ -81,7 +81,12 @@ def test_card_preview_and_exports():
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[current_user] = lambda: None
+    app.dependency_overrides[current_user] = lambda: User(
+        username=f"card-user-{uuid4().hex[:6]}",
+        hashed_password="unused",
+        full_name="Guru Kartu",
+        role=Role.GURU,
+    )
     client = TestClient(app)
     try:
         preview = client.get(f"/api/v1/cards/preview/{students[0].id}")
