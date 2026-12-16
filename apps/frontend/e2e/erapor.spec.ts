@@ -155,6 +155,7 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   page,
 }) => {
   const token = await page.evaluate(() => localStorage.getItem("access_token"));
+  const headers = { Authorization: `Bearer ${token}` };
   const headmaster = await page.request.post(
     "http://127.0.0.1:18001/api/v1/school-profile/headmasters",
     {
@@ -190,6 +191,20 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
     },
   );
   expect(ekskul.status()).toBe(201);
+  const ekskulId = (await ekskul.json()).id as string;
+  const studentSearch = await page.request.get(
+    "http://127.0.0.1:18001/api/v1/management/students",
+    { headers, params: { q: "E2E Siswa", is_active: true } },
+  );
+  expect(studentSearch.status()).toBe(200);
+  const reportStudent = ((await studentSearch.json()) as {id: string; full_name: string}[])
+    .find((item) => item.full_name === "E2E Siswa");
+  expect(reportStudent).toBeTruthy();
+  const joined = await page.request.post(
+    `http://127.0.0.1:18001/api/v1/extracurriculars/${ekskulId}/participants`,
+    { headers, data: { student_ids: [reportStudent!.id] } },
+  );
+  expect(joined.status()).toBe(201);
 
   await page.goto("/erapor");
   await expect(

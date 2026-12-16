@@ -12,7 +12,7 @@ async function login(page: import("@playwright/test").Page, username: string, pa
     await expect(page.getByRole("navigation")).toBeVisible();
 }
 
-test("admin sets up Guru Ekskul; guru records attendance and grades; rapor pulls the grade", async ({ page }) => {
+test("admin sets up Guru Ekskul; guru records attendance and grades; rapor shows them automatically", async ({ page }) => {
     const suffix = Date.now().toString().slice(-7);
     const activityName = `Ekskul E2E ${suffix}`;
     const teacherName = "E2E Pembina Ekskul";
@@ -92,6 +92,7 @@ test("admin sets up Guru Ekskul; guru records attendance and grades; rapor pulls
     // Login Guru Ekskul: hanya ruang kerja ekskul yang terbuka.
     await login(page, "e2e-ekskul", "e2e-ekskul-pass", /\/ekskul$/);
     await expect(page.getByRole("heading", { name: "Ekstrakurikuler" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Peserta Ekskul" })).toBeVisible();
     await page.goto("/attendance");
     await expect(page).toHaveURL(/\/ekskul$/);
     await page.goto("/management/students");
@@ -124,6 +125,34 @@ test("admin sets up Guru Ekskul; guru records attendance and grades; rapor pulls
     await page.getByLabel("Pilih semester").selectOption("GENAP");
     await expect(page.getByLabel(`Nilai ${studentName}`, { exact: true })).toHaveValue("A");
 
+    // Pembina dapat menambah, menonaktifkan, dan mengaktifkan kembali peserta.
+    await page.goto("/ekskul");
+    await page.locator(".ekskul-card").filter({ hasText: activityName })
+        .getByRole("link", { name: "Peserta", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Peserta Ekskul" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Tambah peserta" }).click();
+    const adviserAddDialog = page.getByRole("dialog", { name: `Tambah peserta ${activityName}` });
+    await adviserAddDialog.getByPlaceholder("Nama, NIS, atau NISN").fill("E2E Murid 7B");
+    const adviserCandidate = adviserAddDialog.locator(".ekskul-candidate").filter({ hasText: "E2E Murid 7B" });
+    await expect(adviserCandidate).toBeVisible();
+    await adviserCandidate.getByRole("checkbox").check();
+    await adviserAddDialog.getByRole("button", { name: /Tambahkan \(1\)/ }).click();
+    await expect(adviserAddDialog).toBeHidden();
+    let extraParticipant = page.locator(".ekskul-list-item").filter({ hasText: "E2E Murid 7B" });
+    await expect(extraParticipant).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
+    await extraParticipant.getByRole("button", { name: /Nonaktifkan peserta E2E Murid 7B/ }).click();
+    await expect(extraParticipant).toHaveClass(/is-inactive/);
+    await extraParticipant.getByRole("button", { name: "Aktifkan" }).click();
+    extraParticipant = page.locator(".ekskul-list-item").filter({ hasText: "E2E Murid 7B" });
+    await expect(extraParticipant).not.toHaveClass(/is-inactive/);
+
+    // Pertemuan lama tetap memakai snapshot peserta sebelum penambahan.
+    await page.goto("/ekskul");
+    await page.locator(".ekskul-card").filter({ hasText: activityName })
+        .getByRole("link", { name: "Absensi", exact: true }).click();
+    await expect(page.locator(".ekskul-history")).toContainText("1/1 terisi");
+
     await page.getByRole("button", { name: "Keluar" }).click();
     await expect(page).toHaveURL(/\/login$/);
 
@@ -138,8 +167,8 @@ test("admin sets up Guru Ekskul; guru records attendance and grades; rapor pulls
     await filter.getByLabel("Rombel").selectOption(rombelId);
     await filter.getByRole("button", { name: "Terapkan filter" }).click();
     await page.locator("tr").filter({hasText: studentName}).getByRole("button", {name: "Buka"}).click();
-    await expect(page.getByRole("button", {name: "Tarik nilai ekskul"})).toBeVisible();
-    await page.getByRole("button", {name: "Tarik nilai ekskul"}).click();
+    await expect(page.getByRole("button", {name: "Tarik nilai ekskul"})).toHaveCount(0);
     await expect(page.getByLabel(`Nilai ekstrakurikuler ${activityName}`)).toHaveValue("A");
+    await expect(page.getByLabel(`Nilai ekstrakurikuler ${activityName}`)).toBeDisabled();
     await expect(page.getByLabel(`Keterangan ekstrakurikuler ${activityName}`)).toHaveValue("Aktif dan konsisten");
 });

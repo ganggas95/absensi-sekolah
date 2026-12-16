@@ -47,6 +47,7 @@ from app.schemas import (
     ERaporSettingsPreviewOut,
     ERaporSettingsUpdate,
     ExtracurricularGradeSuggestion,
+    ExtracurricularPlanOut,
     GradeMatrixOut,
     GradeMatrixStudent,
     PaginatedResponse,
@@ -77,8 +78,11 @@ from app.services.report_cards import (
     get_graded_subject_ids,
     homeroom_details,
     resolve_headmaster_name,
+    resolve_report_extracurriculars,
     serialize_card_summary,
     subject_input_progress,
+    sync_card_extracurriculars,
+    teacher_graded_activity_ids,
     update_card_extracurriculars,
     update_card_subjects,
 )
@@ -980,6 +984,21 @@ def save_grades(
 
 def _report_card_out(db: Session, card: ReportCard) -> ReportCardOut:
     result = ReportCardOut.model_validate(card)
+    teacher_ids = teacher_graded_activity_ids(
+        db, card.student_id, card.academic_year_id, card.semester
+    )
+    result = result.model_copy(
+        update={
+            "extracurriculars": [
+                item.model_copy(
+                    update={
+                        "from_teacher": item.extracurricular_id in teacher_ids
+                    }
+                )
+                for item in result.extracurriculars
+            ]
+        }
+    )
     ranks = class_rank_map(db, card.academic_year_id, card.semester, card.rombel_id)
     rank, class_size = ranks.get(card.id, (None, None))
     return result.model_copy(update={"class_rank": rank, "class_size": class_size})
@@ -1130,6 +1149,38 @@ def extracurricular_grade_suggestions(
     ]
 
 
+@router.get(
+    "/cards/{student_id}/extracurriculars",
+    response_model=list[ExtracurricularPlanOut],
+)
+def report_extracurriculars(
+    student_id: UUID,
+    academic_year_id: UUID,
+    semester: Semester,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    student = db.get(Student, student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Siswa tidak ditemukan")
+    if not db.get(AcademicYear, academic_year_id):
+        raise HTTPException(status_code=404, detail="Tahun ajaran tidak ditemukan")
+    rows = resolve_report_extracurriculars(
+        db, student_id, academic_year_id, semester
+    )
+    return [
+        ExtracurricularPlanOut(
+            extracurricular_id=row.extracurricular_id,
+            name=row.name,
+            score=row.score,
+            description=row.description,
+            sort_order=row.sort_order,
+            from_teacher=row.from_teacher,
+        )
+        for row in rows
+    ]
+
+
 @router.get("/cards/{student_id}", response_model=ReportCardOut)
 def get_report_card(
     student_id: UUID,
@@ -1139,6 +1190,7 @@ def get_report_card(
     db: Session = Depends(get_db),
 ):
     card = _card_or_404(db, student_id, academic_year_id, semester)
+    sync_card_extracurriculars(db, card)
     return _report_card_out(db, card)
 
 
@@ -1233,6 +1285,7 @@ def save_report_card(
         update_card_extracurriculars(db, card, payload.extracurriculars, current)
     if payload.subjects is not None:
         update_card_subjects(db, card, payload.subjects, current)
+    sync_card_extracurriculars(db, card)
     card.updated_by = current.id
     card.updated_at = datetime.now(timezone.utc)
     try:
@@ -1318,6 +1371,7 @@ def export_report_card(
         _require_homeroom_access(current, target_rombel)
     if card is None:
         raise HTTPException(status_code=404, detail="Rapor siswa belum dibuat")
+    sync_card_extracurriculars(db, card)
     branding = get_school_branding(db)
     rank_info = class_rank_map(db, card.academic_year_id, card.semester, card.rombel_id)
     pdf = create_report_card_pdf(
@@ -1357,6 +1411,8 @@ def export_report_cards(
     cards = query.order_by(ReportCard.student_name).limit(limit + 1).all()
     if not cards:
         raise HTTPException(status_code=422, detail="Tidak ada rapor untuk dicetak")
+    for card in cards:
+        sync_card_extracurriculars(db, card)
     if len(cards) > limit:
         raise HTTPException(
             status_code=422,

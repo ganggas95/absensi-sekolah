@@ -79,9 +79,9 @@ kebijakan privasi, dan troubleshooting ada di
 
 ### Guru Ekskul
 
-Admin dapat membuat akun dengan peran **Guru Ekskul**, melengkapinya dengan profil guru, lalu menetapkannya sebagai pembina di **Master Data → Ekstrakurikuler → Kelola**. Dari halaman yang sama admin menambahkan siswa peserta. Jadwal mingguan dikelola di **Data Jadwal → Jadwal Ekskul**. Server menolak slot yang bertabrakan dengan jadwal mengajar pembina atau jadwal ekskul lain yang ia bina.
+Admin dapat membuat akun dengan peran **Guru Ekskul**, melengkapinya dengan profil guru, lalu menetapkannya sebagai pembina di **Master Data → Ekstrakurikuler → Kelola**. Admin, Guru Ekskul, dan Guru Mapel yang ditunjuk sebagai pembina dapat menambah, menonaktifkan, serta mengaktifkan kembali peserta pada kegiatan yang ditugaskan melalui menu **Peserta Ekskul** di ruang kerja ekskul. Jadwal mingguan dikelola di **Data Jadwal → Jadwal Ekskul**. Server menolak slot yang bertabrakan dengan jadwal mengajar pembina atau jadwal ekskul lain yang ia bina.
 
-Guru Ekskul login ke ruang kerja `/ekskul` untuk membuka pertemuan, mencatat kehadiran peserta, dan mengisi nilai per semester. Daftar hadir dibekukan saat pertemuan dibuka, sehingga perubahan peserta atau jadwal tidak mengubah riwayat. Nilai terkunci untuk siswa yang rapornya sudah final. Nilai yang diisi guru dapat ditarik ke formulir rapor admin melalui tombol **Tarik nilai ekskul**; nilai tidak disinkronkan diam-diam.
+Guru Ekskul login ke ruang kerja `/ekskul` untuk mengelola peserta, membuka pertemuan, mencatat kehadiran, dan mengisi nilai per semester. Peserta baru berlaku untuk pertemuan berikutnya; riwayat yang sudah ada tidak berubah. Daftar hadir dibekukan saat pertemuan dibuka, sehingga perubahan peserta atau jadwal tidak mengubah riwayat. Nilai terkunci untuk siswa yang rapornya sudah final. Nilai yang diisi guru otomatis tampil pada rapor siswa; daftar ekstrakurikuler rapor mengikuti peserta aktif atau siswa yang memiliki nilai guru. Nilai guru menjadi sumber utama, sedangkan nilai manual hanya dipertahankan bila guru belum mengisi nilai. Perubahan pada rapor FINAL tidak disentuh.
 
 Migrasi terkait: `0023_guru_ekskul`.
 

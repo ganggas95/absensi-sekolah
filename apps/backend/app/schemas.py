@@ -227,6 +227,15 @@ class ExtracurricularParticipantOut(BaseModel):
     is_active: bool
 
 
+class ExtracurricularStudentCandidateOut(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nis: str | None = None
+    nisn: str | None = None
+    rombel_id: uuid.UUID | None = None
+    rombel_name: str | None = None
+
+
 class ExtracurricularParticipantsAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1132,6 +1141,18 @@ class ExtracurricularOut(BaseModel):
     score: str | None = None
     description: str | None = None
     sort_order: int = 0
+    from_teacher: bool = False
+
+
+class ExtracurricularPlanOut(BaseModel):
+    """Kegiatan yang diikuti siswa, dipakai sebelum rapor dibuat."""
+
+    extracurricular_id: uuid.UUID | None = None
+    name: str
+    score: str | None = None
+    description: str | None = None
+    sort_order: int = 0
+    from_teacher: bool = False
 
 
 class ReportCardUpdate(BaseModel):

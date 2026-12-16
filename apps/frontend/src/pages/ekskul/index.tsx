@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {useQuery} from "@tanstack/react-query";
-import {CalendarDays, CheckSquare, ClipboardList} from "lucide-react";
+import {CalendarDays, CheckSquare, ClipboardList, UserPlus} from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import {api} from "../../services/api";
 import type {ExtracurricularWorkspaceItem} from "../../types";
@@ -16,7 +16,7 @@ export default function EkskulHomePage() {
     }
 
     return <AdminLayout access="ekskul" title="Ekstrakurikuler"
-                        description="Pilih kegiatan yang Anda bina untuk mencatat absensi dan nilai.">
+                        description="Pilih kegiatan yang Anda bina untuk mengelola peserta, absensi, dan nilai.">
         <div className="ekskul-page">
             <section className="panel ekskul-hero">
                 <div>
@@ -51,6 +51,9 @@ export default function EkskulHomePage() {
                             </Link>
                             <Link className="button-with-icon neutral-link" href={{pathname: "/ekskul/grades", query: {activity: activity.id}}}>
                                 <ClipboardList size={15}/> Nilai
+                            </Link>
+                            <Link className="button-with-icon neutral-link" href={{pathname: "/ekskul/participants", query: {activity: activity.id}}}>
+                                <UserPlus size={15}/> Peserta
                             </Link>
                         </div>
                     </article>)}

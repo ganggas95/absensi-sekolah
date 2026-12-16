@@ -466,3 +466,255 @@ def test_mapel_teacher_can_also_be_advisor_and_new_ekskul_account_is_supported()
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_adviser_can_manage_participants_with_scoped_candidates():
+    client, db = _client()
+    data = _school(db)
+    activity = data["activity"]
+    students = data["students"]
+    try:
+        students[2].is_active = False
+        other_year_activity = Extracurricular(
+            academic_year=data["year"], name=f"Ekskul Lain {uuid4().hex[:5]}"
+        )
+        unassigned_user = User(
+            username=f"ekskul-lain-{uuid4().hex[:6]}",
+            hashed_password="unused",
+            full_name="Pembina Kegiatan Lain",
+            role=Role.GURU_EKSKUL,
+        )
+        unassigned_teacher = Teacher(user=unassigned_user, nip=f"NIP-{uuid4().hex[:6]}")
+        db.add_all([other_year_activity, unassigned_user, unassigned_teacher])
+        db.flush()
+        db.add(
+            ExtracurricularAdvisor(
+                extracurricular_id=other_year_activity.id,
+                teacher_id=unassigned_teacher.id,
+            )
+        )
+        db.commit()
+
+        _as_user(client, data["admin"])
+        for teacher_id in (data["teacher"].id, data["other_teacher"].id):
+            response = client.post(
+                f"/api/v1/extracurriculars/{activity.id}/advisors",
+                json={"teacher_id": str(teacher_id)},
+            )
+            assert response.status_code == 201, response.text
+
+        _as_user(client, data["guru"])
+        initial = client.get(f"/api/v1/extracurriculars/{activity.id}/participants")
+        assert initial.status_code == 200
+        assert initial.json() == []
+
+        candidates = client.get(
+            f"/api/v1/extracurriculars/{activity.id}/student-candidates",
+            params={"limit": 100},
+        )
+        assert candidates.status_code == 200
+        candidate_ids = {item["student_id"] for item in candidates.json()}
+        assert candidate_ids == {str(students[0].id), str(students[1].id)}
+        assert all("rombel_name" in item for item in candidates.json())
+        searched = client.get(
+            f"/api/v1/extracurriculars/{activity.id}/student-candidates",
+            params={"q": "Siswa Dua"},
+        )
+        assert [item["student_id"] for item in searched.json()] == [str(students[1].id)]
+
+        added = client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[0].id)]},
+        )
+        assert added.status_code == 201, added.text
+        assert [item["student_id"] for item in added.json()] == [str(students[0].id)]
+
+        after_add = client.get(
+            f"/api/v1/extracurriculars/{activity.id}/student-candidates"
+        )
+        assert [item["student_id"] for item in after_add.json()] == [
+            str(students[1].id)
+        ]
+
+        inactive_rejected = client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[2].id)]},
+        )
+        assert inactive_rejected.status_code == 422
+
+        removed = client.delete(
+            f"/api/v1/extracurriculars/{activity.id}/participants/{students[0].id}"
+        )
+        assert removed.status_code == 204
+        after_remove = client.get(
+            f"/api/v1/extracurriculars/{activity.id}/participants"
+        ).json()
+        assert len(after_remove) == 1
+        assert after_remove[0]["is_active"] is False
+        # Peserta yang dinonaktifkan tetap bukan kandidat; aktifkan dari daftar.
+        assert client.get(
+            f"/api/v1/extracurriculars/{activity.id}/student-candidates"
+        ).json()[0]["student_id"] == str(students[1].id)
+
+        reactivated = client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[0].id)]},
+        )
+        assert reactivated.status_code == 201, reactivated.text
+
+        # Guru mapel yang ditunjuk sebagai pembina mendapat akses yang sama.
+        _as_user(client, data["other_guru"])
+        assert client.get(
+            f"/api/v1/extracurriculars/{activity.id}/participants"
+        ).status_code == 200
+        assert client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[1].id)]},
+        ).status_code == 201
+
+        _as_user(client, unassigned_user)
+        assert client.get(
+            f"/api/v1/extracurriculars/{activity.id}/participants"
+        ).status_code == 403
+        assert client.get(
+            f"/api/v1/extracurriculars/{activity.id}/student-candidates"
+        ).status_code == 403
+        assert client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[1].id)]},
+        ).status_code == 403
+
+        _as_user(client, data["admin"])
+        assert client.get(
+            f"/api/v1/extracurriculars/{activity.id}/participants"
+        ).status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+def test_rapor_draft_syncs_followed_activities_and_teacher_grades():
+    client, db = _client()
+    data = _school(db)
+    activity = data["activity"]
+    students = data["students"]
+    try:
+        _as_user(client, data["admin"])
+        assert client.post(
+            f"/api/v1/extracurriculars/{activity.id}/advisors",
+            json={"teacher_id": str(data["teacher"].id)},
+        ).status_code == 201
+        assert client.post(
+            f"/api/v1/extracurriculars/{activity.id}/participants",
+            json={"student_ids": [str(students[0].id), str(students[1].id)]},
+        ).status_code == 201
+        non_followed = Extracurricular(
+            academic_year=data["year"], name=f"Ekskul Tidak Diikuti {uuid4().hex[:4]}"
+        )
+        db.add(non_followed)
+        db.commit()
+
+        created = client.put(
+            f"/api/v1/erapor/cards/{students[0].id}",
+            params={
+                "academic_year_id": str(data["year"].id),
+                "semester": "GANJIL",
+            },
+            json={
+                "rombel_id": str(data["rombel"].id),
+                "subjects": [
+                    {"subject_id": str(data["subject"].id), "final_score": 80}
+                ],
+            },
+        )
+        assert created.status_code == 200, created.text
+        assert [row["name"] for row in created.json()["extracurriculars"]] == [
+            activity.name
+        ]
+
+        _as_user(client, data["guru"])
+        saved = client.put(
+            f"/api/v1/extracurriculars/{activity.id}/grades",
+            params={"semester": "GANJIL"},
+            json={
+                "items": [
+                    {
+                        "student_id": str(students[0].id),
+                        "score": "A",
+                        "description": "Aktif",
+                    },
+                    {"student_id": str(students[1].id), "score": "B"},
+                ]
+            },
+        )
+        assert saved.status_code == 200, saved.text
+
+        _as_user(client, data["admin"])
+        draft = client.get(
+            f"/api/v1/erapor/cards/{students[0].id}",
+            params={
+                "academic_year_id": str(data["year"].id),
+                "semester": "GANJIL",
+            },
+        )
+        assert draft.status_code == 200
+        extras = draft.json()["extracurriculars"]
+        assert [(row["name"], row["score"]) for row in extras] == [
+            (activity.name, "A")
+        ]
+        assert extras[0]["from_teacher"] is True
+        assert extras[0]["description"] == "Aktif"
+
+        # Nilai yang baru diinput guru dipakai saat rapor dibuka kembali.
+        _as_user(client, data["guru"])
+        assert client.put(
+            f"/api/v1/extracurriculars/{activity.id}/grades",
+            params={"semester": "GANJIL"},
+            json={
+                "items": [
+                    {"student_id": str(students[0].id), "score": "C"}
+                ]
+            },
+        ).status_code == 200
+
+        _as_user(client, data["admin"])
+        refreshed = client.get(
+            f"/api/v1/erapor/cards/{students[0].id}",
+            params={
+                "academic_year_id": str(data["year"].id),
+                "semester": "GANJIL",
+            },
+        )
+        assert refreshed.json()["extracurriculars"][0]["score"] == "C"
+
+        finalized = client.post(
+            f"/api/v1/erapor/cards/{students[0].id}/finalize",
+            params={
+                "academic_year_id": str(data["year"].id),
+                "semester": "GANJIL",
+            },
+        )
+        assert finalized.status_code == 200, finalized.text
+        final_extras = finalized.json()["extracurriculars"]
+        assert [(row["name"], row["score"]) for row in final_extras] == [
+            (activity.name, "C")
+        ]
+
+        # Sebelum rapor siswa kedua dibuat, daftar kegiatan dan nilainya sudah
+        # dapat ditampilkan untuk mengisi editor rapor.
+        plan = client.get(
+            f"/api/v1/erapor/cards/{students[1].id}/extracurriculars",
+            params={
+                "academic_year_id": str(data["year"].id),
+                "semester": "GANJIL",
+            },
+        )
+        assert plan.status_code == 200
+        assert [(row["name"], row["score"]) for row in plan.json()] == [
+            (activity.name, "B")
+        ]
+        assert plan.json()[0]["from_teacher"] is True
+        assert non_followed.name not in {row["name"] for row in plan.json()}
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

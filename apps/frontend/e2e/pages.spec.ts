@@ -18,6 +18,7 @@ const protectedPages = [
   ["/schedules/extracurriculars", "Jadwal Ekskul"],
   ["/ekskul", "Ekstrakurikuler"],
   ["/ekskul/attendance", "Absensi Ekskul"],
+  ["/ekskul/participants", "Peserta Ekskul"],
   ["/ekskul/grades", "Nilai Ekskul"],
   ["/ekskul/schedule", "Jadwal Ekskul"],
   ["/management/rombels", "Rombel"],

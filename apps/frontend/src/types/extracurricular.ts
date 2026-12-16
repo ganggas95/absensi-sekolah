@@ -19,6 +19,15 @@ export type ExtracurricularParticipant = {
   is_active: boolean;
 };
 
+export type ExtracurricularStudentCandidate = {
+  student_id: string;
+  full_name: string;
+  nis: string | null;
+  nisn: string | null;
+  rombel_id: string | null;
+  rombel_name: string | null;
+};
+
 export type ExtracurricularSchedule = {
   id: string;
   extracurricular_id: string;

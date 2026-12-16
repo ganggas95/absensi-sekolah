@@ -20,6 +20,7 @@ from app.main import app
 from app.models import (
     AcademicYear,
     Extracurricular,
+    ExtracurricularParticipant,
     GradingMode,
     Role,
     ReportCard,
@@ -766,6 +767,13 @@ def test_erapor_kkm_report_data_extracurricular_and_two_page_pdf():
         is_active=True,
     )
     session.add(master_extracurricular)
+    session.flush()
+    session.add(
+        ExtracurricularParticipant(
+            extracurricular_id=master_extracurricular.id,
+            student_id=student.id,
+        )
+    )
     session.add(
         SchoolHeadmaster(
             name="Khairul Arifin",

@@ -57,6 +57,7 @@ function ekskulGroup(): NavEntry {
     return {
         label: "Ekstrakurikuler", icon: Trophy, children: [
             {label: "Ringkasan", href: "/ekskul", icon: LayoutDashboard},
+            {label: "Peserta Ekskul", href: "/ekskul/participants", icon: Users},
             {label: "Absensi Ekskul", href: "/ekskul/attendance", icon: CheckSquare},
             {label: "Nilai Ekskul", href: "/ekskul/grades", icon: ClipboardList},
             {label: "Jadwal Ekskul", href: "/ekskul/schedule", icon: CalendarDays},

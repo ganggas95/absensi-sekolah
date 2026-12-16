@@ -126,6 +126,7 @@ export type Extracurricular = {
   score: string | null;
   description: string | null;
   sort_order: number;
+  from_teacher?: boolean;
 };
 
 export type MasterExtracurricular = {

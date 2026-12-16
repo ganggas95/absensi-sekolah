@@ -46,6 +46,7 @@ from app.schemas import (
     ExtracurricularScheduleCreate,
     ExtracurricularScheduleOut,
     ExtracurricularScheduleUpdate,
+    ExtracurricularStudentCandidateOut,
     ExtracurricularWorkspaceItem,
 )
 from app.services.attendance_records import local_today
@@ -506,10 +507,10 @@ def list_participants(
     activity_id: UUID,
     q: str | None = Query(default=None, max_length=100),
     is_active: bool | None = None,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    _activity(db, activity_id)
+    _activity_for_user(db, activity_id, current)
     query = _participant_query(db, activity_id)
     if is_active is not None:
         query = query.filter(ExtracurricularParticipant.is_active.is_(is_active))
@@ -528,6 +529,54 @@ def list_participants(
     ]
 
 
+@router.get(
+    "/{activity_id}/student-candidates",
+    response_model=list[ExtracurricularStudentCandidateOut],
+)
+def list_student_candidates(
+    activity_id: UUID,
+    q: str | None = Query(default=None, max_length=100),
+    rombel_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    current: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    activity = _activity_for_user(db, activity_id, current)
+    member_students = db.query(ExtracurricularParticipant.student_id).filter(
+        ExtracurricularParticipant.extracurricular_id == activity.id
+    )
+    query = (
+        db.query(Student, Rombel)
+        .outerjoin(Rombel, Rombel.id == Student.rombel_id)
+        .filter(
+            Student.is_active.is_(True),
+            ~Student.id.in_(member_students),
+        )
+    )
+    if rombel_id:
+        query = query.filter(Student.rombel_id == rombel_id)
+    if q and (search := q.strip()):
+        query = query.filter(
+            or_(
+                Student.full_name.ilike(f"%{search}%"),
+                Student.nis.ilike(f"%{search}%"),
+                Student.nisn.ilike(f"%{search}%"),
+            )
+        )
+    rows = query.order_by(Student.full_name, Student.id).limit(limit).all()
+    return [
+        ExtracurricularStudentCandidateOut(
+            student_id=student.id,
+            full_name=student.full_name,
+            nis=student.nis,
+            nisn=student.nisn,
+            rombel_id=student.rombel_id,
+            rombel_name=rombel.name if rombel else None,
+        )
+        for student, rombel in rows
+    ]
+
+
 @router.post(
     "/{activity_id}/participants",
     response_model=list[ExtracurricularParticipantOut],
@@ -536,10 +585,10 @@ def list_participants(
 def add_participants(
     activity_id: UUID,
     payload: ExtracurricularParticipantsAdd,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    _activity(db, activity_id)
+    _activity_for_user(db, activity_id, current)
     students = (
         db.query(Student)
         .filter(Student.id.in_(payload.student_ids), Student.is_active.is_(True))
@@ -598,10 +647,10 @@ def add_participants(
 def remove_participant(
     activity_id: UUID,
     student_id: UUID,
-    _: User = Depends(require_admin),
+    current: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    _activity(db, activity_id)
+    _activity_for_user(db, activity_id, current)
     membership = (
         db.query(ExtracurricularParticipant)
         .filter(

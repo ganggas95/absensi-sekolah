@@ -98,6 +98,11 @@ def test_extracurricular_master_and_report_binding():
         master = created.json()
         assert master["name"] == "Tajwid"
         assert master["is_active"] is True
+        joined = client.post(
+            f"/api/v1/extracurriculars/{master['id']}/participants",
+            json={"student_ids": [str(student.id)]},
+        )
+        assert joined.status_code == 201
 
         duplicate = client.post(
             "/api/v1/management/extracurriculars",

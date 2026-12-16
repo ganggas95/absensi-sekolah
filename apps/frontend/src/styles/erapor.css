@@ -1243,3 +1243,11 @@
     text-decoration: underline;
     cursor: pointer;
 }
+
+.erapor-ext-source {
+    display: block;
+    margin-top: 4px;
+    color: var(--blue);
+    font-size: 10px;
+    font-weight: 600;
+}

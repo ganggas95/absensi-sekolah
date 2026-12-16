@@ -1,7 +1,9 @@
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 from pathlib import Path
+from uuid import UUID, uuid4
 from xml.sax.saxutils import escape
 
 from fastapi import HTTPException
@@ -28,6 +30,8 @@ from app.core.config import get_settings
 from app.models import (
     AcademicYear,
     Extracurricular,
+    ExtracurricularGrade,
+    ExtracurricularParticipant,
     GradingMode,
     ReportCard,
     ReportCardExtracurricular,
@@ -503,7 +507,7 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
     card.report_place = profile.report_place if profile else None
     finalized_on = local_today()
     card.report_date = finalized_on
-    ensure_card_extracurriculars(db, card)
+    sync_card_extracurriculars(db, card)
     headmaster = headmaster_for_date(db, finalized_on)
     if not headmaster:
         headmaster = headmaster_for_date(db, local_today())
@@ -538,42 +542,180 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
     return card
 
 
-def ensure_card_extracurriculars(db: Session, card: ReportCard) -> int:
-    """Make sure every active extracurricular for the card year has a row."""
-    masters = (
-        db.query(Extracurricular)
-        .filter(
-            Extracurricular.academic_year_id == card.academic_year_id,
-            Extracurricular.is_active.is_(True),
+@dataclass(frozen=True)
+class ResolvedExtracurricular:
+    """Nilai ekstrakurikuler yang ditampilkan untuk satu rapor."""
+
+    extracurricular_id: UUID
+    name: str
+    score: str | None
+    description: str | None
+    sort_order: int
+    from_teacher: bool
+
+
+def _grade_has_value(grade: ExtracurricularGrade | None) -> bool:
+    if grade is None:
+        return False
+    return bool((grade.score or "").strip() or (grade.description or "").strip())
+
+
+def teacher_graded_activity_ids(
+    db: Session, student_id, academic_year_id, semester: Semester
+) -> set[UUID]:
+    """Aktivitas yang nilainya benar-benar diisi Guru Ekskul pada semester itu."""
+
+    rows = (
+        db.query(ExtracurricularGrade, Extracurricular)
+        .join(
+            Extracurricular,
+            Extracurricular.id == ExtracurricularGrade.extracurricular_id,
         )
-        .order_by(Extracurricular.sort_order, Extracurricular.name)
+        .filter(
+            ExtracurricularGrade.student_id == student_id,
+            ExtracurricularGrade.semester == semester,
+            Extracurricular.academic_year_id == academic_year_id,
+        )
         .all()
     )
-    existing_ids = {
-        row.extracurricular_id
-        for row in card.extracurriculars
-        if row.extracurricular_id is not None
+    return {
+        activity.id for grade, activity in rows if _grade_has_value(grade)
     }
-    now = datetime.now(timezone.utc)
-    added = 0
-    for master in masters:
-        if master.id in existing_ids:
-            continue
-        card.extracurriculars.append(
-            ReportCardExtracurricular(
-                extracurricular_id=master.id,
-                name=master.name,
-                score=None,
-                description=None,
-                sort_order=master.sort_order,
-                created_at=now,
-                updated_at=now,
+
+
+def resolve_report_extracurriculars(
+    db: Session,
+    student_id,
+    academic_year_id,
+    semester: Semester,
+    existing_rows=(),
+) -> list[ResolvedExtracurricular]:
+    """Tentukan kegiatan yang diikuti siswa dan nilai yang berlaku untuk rapor.
+
+    Nilai Guru Ekskul menjadi sumber utama. Bila kegiatan sudah diikuti tetapi
+    guru belum mengisi nilai, isian manual yang tersimpan pada rapor (bila ada)
+    dipertahankan sebagai cadangan.
+    """
+
+    memberships = (
+        db.query(ExtracurricularParticipant, Extracurricular)
+        .join(
+            Extracurricular,
+            Extracurricular.id == ExtracurricularParticipant.extracurricular_id,
+        )
+        .filter(
+            ExtracurricularParticipant.student_id == student_id,
+            Extracurricular.academic_year_id == academic_year_id,
+        )
+        .all()
+    )
+    grades = (
+        db.query(ExtracurricularGrade, Extracurricular)
+        .join(
+            Extracurricular,
+            Extracurricular.id == ExtracurricularGrade.extracurricular_id,
+        )
+        .filter(
+            ExtracurricularGrade.student_id == student_id,
+            ExtracurricularGrade.semester == semester,
+            Extracurricular.academic_year_id == academic_year_id,
+        )
+        .all()
+    )
+    grade_by_activity = {activity.id: grade for grade, activity in grades}
+    activities: dict[UUID, Extracurricular] = {}
+    for membership, activity in memberships:
+        grade = grade_by_activity.get(activity.id)
+        if (membership.is_active and activity.is_active) or _grade_has_value(grade):
+            activities[activity.id] = activity
+    for grade, activity in grades:
+        if _grade_has_value(grade):
+            activities[activity.id] = activity
+
+    existing_by_activity: dict[UUID, ReportCardExtracurricular] = {}
+    for row in existing_rows:
+        if row.extracurricular_id is not None:
+            existing_by_activity.setdefault(row.extracurricular_id, row)
+
+    resolved: list[ResolvedExtracurricular] = []
+    for activity in sorted(
+        activities.values(), key=lambda item: (item.sort_order, item.name.lower(), str(item.id))
+    ):
+        grade = grade_by_activity.get(activity.id)
+        if _grade_has_value(grade):
+            score = grade.score
+            description = grade.description
+            from_teacher = True
+        else:
+            existing = existing_by_activity.get(activity.id)
+            score = existing.score if existing is not None else None
+            description = existing.description if existing is not None else None
+            from_teacher = False
+        resolved.append(
+            ResolvedExtracurricular(
+                extracurricular_id=activity.id,
+                name=activity.name,
+                score=score,
+                description=description,
+                sort_order=activity.sort_order,
+                from_teacher=from_teacher,
             )
         )
-        added += 1
-    if added:
-        db.flush()
-    return added
+    return resolved
+
+
+def sync_card_extracurriculars(db: Session, card: ReportCard) -> int:
+    """Selaraskan baris ekstrakurikuler rapor DRAFT dengan peserta dan nilai guru."""
+
+    if card.status != ReportStatus.DRAFT:
+        return 0
+    resolved = resolve_report_extracurriculars(
+        db,
+        card.student_id,
+        card.academic_year_id,
+        card.semester,
+        card.extracurriculars,
+    )
+    existing: dict[UUID, ReportCardExtracurricular] = {}
+    for row in card.extracurriculars:
+        if row.extracurricular_id is not None:
+            existing.setdefault(row.extracurricular_id, row)
+    now = datetime.now(timezone.utc)
+    rows: list[ReportCardExtracurricular] = []
+    changed = 0
+    for item in resolved:
+        existing_row = existing.get(item.extracurricular_id)
+        if existing_row is None:
+            rows.append(
+                ReportCardExtracurricular(
+                    id=uuid4(),
+                    extracurricular_id=item.extracurricular_id,
+                    name=item.name,
+                    score=item.score,
+                    description=item.description,
+                    sort_order=item.sort_order,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            changed += 1
+            continue
+        values = {
+            "name": item.name,
+            "score": item.score,
+            "description": item.description,
+            "sort_order": item.sort_order,
+        }
+        if any(getattr(existing_row, key) != value for key, value in values.items()):
+            for key, value in values.items():
+                setattr(existing_row, key, value)
+            existing_row.updated_at = now
+            changed += 1
+        rows.append(existing_row)
+    if len(rows) != len(card.extracurriculars):
+        changed += abs(len(rows) - len(card.extracurriculars))
+    card.extracurriculars = rows
+    return changed
 
 
 def update_card_extracurriculars(
