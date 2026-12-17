@@ -671,6 +671,7 @@ Response `200`:
 | `/erapor/cards/{student_id}/pdf` | Review/unduh PDF dilakukan di halaman web (termasuk modal Review Rapor wali kelas); mobile tidak menyediakan PDF |
 | `/erapor/homeroom/*` | Rekap wali kelas di halaman web; tidak diperlukan oleh aplikasi mobile |
 | `POST /erapor/cards/{student_id}/finalize` | Finalisasi Admin |
+| `POST /erapor/cards/finalize-bulk` | Finalisasi massal per rombel Admin |
 | `POST /erapor/cards/{student_id}/reopen` | Reopen Admin |
 | `POST /erapor/batch-pdf` | Batch PDF Admin |
 | `/management/*` | Master data Admin; mobile hanya memakai `/erapor/*` |

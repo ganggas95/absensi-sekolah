@@ -848,6 +848,7 @@ Mobile Guru tidak boleh memakai:
 | `GET /erapor/cards`, `GET /erapor/cards/{student_id}` (detail/editor) | Editor/daftar Admin |
 | `PUT/DELETE /erapor/cards/{student_id}` | Edit rapor Admin/ekstrakurikuler |
 | `POST /erapor/cards/{student_id}/finalize`, `/reopen` | Finalisasi Admin |
+| `POST /erapor/cards/finalize-bulk` | Finalisasi massal per rombel Admin |
 | `POST /erapor/batch-pdf` | Batch PDF Admin |
 | `/management/*` | Master data Admin |
 

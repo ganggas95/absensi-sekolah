@@ -1,6 +1,6 @@
 # Rencana Feature E-Rapor (Input Nilai oleh Admin dan Guru)
 
-**Status: MVP IMPLEMENTED + GURU SCOPED + REKAP WALI KELAS** — backend dan frontend admin sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Input nilai oleh **guru** sudah ditambahkan dengan scope wali kelas/guru mapel tanpa migrasi baru. Wali kelas juga dapat mengisi kehadiran, kepribadian, dan catatan melalui halaman **Rekap Wali Kelas** hanya untuk kelas yang ditugaskan sebagai wali, me-review PDF rapor sebelum finalisasi, serta me-review beberapa rapor berurutan dalam satu antrean. Admin dapat memakai modal review yang sama. Rekap kehadiran masih manual. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, portal orang tua) masih di luar MVP. Finalisasi tetap dilakukan oleh Admin.
+**Status: MVP IMPLEMENTED + GURU SCOPED + REKAP WALI KELAS** — backend dan frontend admin sudah tersedia dengan migrasi `0013_erapor`/`0014_erapor_headmaster_backfill`/`0015_kkm_rapor`/`0016_ekstrakurikuler`, pengujian backend, dan E2E. Input nilai oleh **guru** sudah ditambahkan dengan scope wali kelas/guru mapel tanpa migrasi baru. Wali kelas juga dapat mengisi kehadiran, kepribadian, dan catatan melalui halaman **Rekap Wali Kelas** hanya untuk kelas yang ditugaskan sebagai wali, me-review PDF rapor sebelum finalisasi, serta me-review beberapa rapor berurutan dalam satu antrean. Admin dapat memakai modal review yang sama. Rekap kehadiran masih manual. Fitur lanjutan (impor Excel, rekap kehadiran otomatis, riwayat penempatan siswa, portal orang tua) masih di luar MVP. Finalisasi (termasuk finalisasi massal per rombel) tetap dilakukan oleh Admin.
 
 **Tanggal disusun:** 2 Desember 2026
 **Pembaruan:** Master **Ekstrakurikuler per tahun ajaran**, tempat rapor global, nama orang tua dari data siswa, dan tanggal rapor dari finalisasi ditambahkan melalui migrasi `0016_ekstrakurikuler`. Template **KKM** satu halaman (A4/F4 sesuai pengaturan kertas; sesuai rapor sekolah: yayasan/akreditasi, NIS, kelas, KKM, nilai angka/huruf, deskripsi capaian, total/rata-rata/peringkat, ekstrakurikuler, kepribadian, absensi, tanda tangan) ditambahkan melalui migrasi `0015_kkm_rapor`. Mode K13/Merdeka tetap tersedia. PRD mobile Guru & Wali Kelas tersedia di [PRD E-Rapor Guru & Wali Kelas Mobile](prd-erapor-guru-wali-kelas-mobile.md); versi input nilai sebelumnya ada di [PRD Input Nilai E-Rapor Mobile](prd-erapor-guru-mobile.md).
@@ -117,7 +117,7 @@ Fitur **layak dibangun tanpa infrastruktur baru**. Kompleksitas utama ada di atu
 
 ### 4.3 Keputusan desain dan asumsi
 
-1. **Satu tahun ajaran = dua periode rapor (Ganjil dan Genap).** Setiap siswa memiliki satu rapor per periode, sehingga maksimal dua rapor per tahun ajaran. Pasangan `(academic_year_id, semester)` menjadi identitas periode; tidak ada tabel periode terpisah pada MVP. Tabel `report_periods` dapat ditambahkan nanti bila butuh tanggal semester, buka/tutup input, atau finalisasi massal.
+1. **Satu tahun ajaran = dua periode rapor (Ganjil dan Genap).** Setiap siswa memiliki satu rapor per periode, sehingga maksimal dua rapor per tahun ajaran. Pasangan `(academic_year_id, semester)` menjadi identitas periode; tidak ada tabel periode terpisah pada MVP. Tabel `report_periods` dapat ditambahkan nanti bila butuh tanggal semester atau buka/tutup input.
 2. **Rombel harus berasal dari tahun ajaran yang dipilih.** Bila `rombels.academic_year_id` kosong atau berbeda, request ditolak 422 dengan pesan agar Admin memperbaiki master data.
 3. **Snapshot identitas disimpan di rapor**: nama siswa, NISN, nama rombel, nama wali kelas, nama kepala sekolah, dan nama mapel. Snapshot diperbarui saat rapor masih `DRAFT`; setelah `FINAL` dibekukan agar cetakan lama tidak berubah.
 4. **Urutan mapel mengikuti `subjects.sort_order`**: urutan baku 1–13 (PAI, PPKn, Bahasa Indonesia, Matematika, IPA, IPS, Bahasa Inggris, PJK, Bahasa Arab, Informatika/Design Grafis, Prakarya, Ke-NWDI-an, Ta’limul Muta’allim). Mapel lain ditempatkan setelahnya, dan mapel baru default di akhir. Rapor `DRAFT` mengikuti master; rapor `FINAL` menyimpan snapshot urutan.
@@ -152,7 +152,7 @@ Konsekuensi desain:
 - Query Ganjil tidak pernah mengembalikan data Genap, dan sebaliknya.
 - Finalisasi Ganjil tidak mengunci Genap; masing-masing memiliki status sendiri.
 - Tidak ada penyalinan nilai otomatis Ganjil → Genap pada MVP. Fitur “salin dari semester sebelumnya” dapat ditambahkan pada fase 2.
-- Kedua semester selalu tersedia untuk setiap tahun ajaran; tidak perlu membuat master data periode baru. Bila sekolah membutuhkan pengaturan tanggal, buka/tutup input, atau finalisasi massal per semester, tambahkan `report_periods` pada fase berikutnya.
+- Kedua semester selalu tersedia untuk setiap tahun ajaran; tidak perlu membuat master data periode baru. Bila sekolah membutuhkan pengaturan tanggal, buka/tutup input, atau penjadwalan finalisasi, tambahkan `report_periods` pada fase berikutnya.
 
 ### 4.5 Scope input nilai guru
 
@@ -337,6 +337,7 @@ Prefix: `/api/v1/erapor`. Semua endpoint `Depends(require_admin)`.
 | PUT | `/cards/{student_id}?academic_year_id=&semester=` | Buat/perbarui rapor + ganti seluruh baris mapel | Wajib `rombel_id` saat membuat; tolak 409 bila `FINAL`; validasi duplikat mapel. |
 | DELETE | `/cards/{student_id}?academic_year_id=&semester=` | Hapus rapor draft | 409 bila `FINAL`; 204 bila berhasil. |
 | POST | `/cards/{student_id}/finalize?academic_year_id=&semester=` | Finalisasi | Minimal satu mapel, semua baris punya `final_score`; idempoten. |
+| POST | `/cards/finalize-bulk` | Finalisasi massal per rombel | Body `academic_year_id`, `semester`, `rombel_id`; finalisasi semua rapor DRAFT yang lengkap, lewati yang belum lengkap beserta alasannya, hitung yang sudah FINAL; idempoten. |
 | POST | `/cards/{student_id}/reopen?academic_year_id=&semester=` | Buka kembali | Hanya Admin; idempoten. |
 | GET | `/cards/{student_id}/pdf?academic_year_id=&semester=` | PDF satuan | Draft diberi watermark; `Cache-Control: private, no-store`. |
 | POST | `/batch-pdf` | PDF satu rombel | Body `academic_year_id`, `semester`, `rombel_id`, opsional `student_ids`; maksimum 500; 422 bila tidak ada rapor. |
@@ -415,7 +416,7 @@ Perilaku server:
 5. Admin mengisi grid; `PUT /grades` menyimpan massal dan mengembalikan nilai hasil hitung server.
 6. Admin membuka `GET /cards/{student_id}` untuk koreksi per mapel, catatan, dan kehadiran.
 7. `PUT /cards/{student_id}` menyimpan header dan seluruh baris mapel.
-8. `POST /finalize` mengunci rapor semester tersebut; `GET /pdf` atau `POST /batch-pdf` mencetak.
+8. `POST /finalize` (satuan) atau `POST /cards/finalize-bulk` (per rombel) mengunci rapor semester tersebut; `GET /pdf` atau `POST /batch-pdf` mencetak.
 9. Rapor final hanya dapat diubah setelah `POST /reopen`.
 
 ---
@@ -595,6 +596,7 @@ Berkas baru: `apps/backend/tests/test_erapor_grades.py`, `test_erapor_cards.py`,
 - Rapor `FINAL` tidak dapat diubah/dihapus; `reopen` mengizinkan edit.
 - `PUT /cards/{student_id}` mengganti mapel, menolak mapel duplikat, dan memperbarui snapshot saat draft.
 - Finalisasi gagal bila tidak ada mapel atau ada nilai kosong; berhasil bila lengkap.
+- Finalisasi massal per rombel memfinalisasi rapor lengkap, melewati dan melaporkan rapor yang belum lengkap, tetap menghitung rapor FINAL, dan hanya dapat dipanggil Admin.
 - `GET /cards/{student_id}/pdf` mengembalikan `%PDF-` dan non-kosong; batch limit dan 404/422.
 - Guru mendapat 403 pada semua endpoint; Admin berhasil.
 - Hapus tahun ajaran/rombel yang dipakai rapor → 409.
@@ -607,6 +609,7 @@ Berkas baru: `apps/frontend/e2e/erapor.spec.ts`; pembaruan `pages.spec.ts` dan `
 - Admin membuka menu E-Rapor, memilih tahun/semester/rombel/mapel, mengisi nilai, menyimpan, reload, dan melihat nilai yang sama.
 - Validasi nilai > 100 menampilkan pesan dan tidak menyimpan.
 - Finalisasi mengunci form; reopen mengaktifkan kembali.
+- Admin memfinalisasi seluruh rapor satu rombel dari halaman Rapor Siswa; hasilnya menampilkan jumlah berhasil, sudah final, dan siswa yang belum lengkap.
 - Unduh PDF satuan dan batch; verifikasi nama file dan header `%PDF-`.
 - Filter daftar rapor dalam `ModalDialog`; pencarian siswa.
 - Guru tidak melihat menu E-Rapor dan dialihkan saat membuka `/erapor` langsung.

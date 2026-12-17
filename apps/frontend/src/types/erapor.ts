@@ -170,6 +170,19 @@ export type RaporRoster = {
   total: number;
 };
 
+export type BulkFinalizeFailure = {
+  student_id: string;
+  student_name: string;
+  reason: string;
+};
+
+export type BulkFinalizeResult = {
+  finalized_count: number;
+  already_final_count: number;
+  failures: BulkFinalizeFailure[];
+  message: string;
+};
+
 export type SubjectOption = {
   id: string;
   code: string;

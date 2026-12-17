@@ -1573,3 +1573,24 @@ class BatchPdfRequest(BaseModel):
         if self.student_ids and len(set(self.student_ids)) != len(self.student_ids):
             raise ValueError("student_ids tidak boleh duplikat")
         return self
+
+
+class BulkFinalizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+
+
+class BulkFinalizeFailure(BaseModel):
+    student_id: uuid.UUID
+    student_name: str
+    reason: str
+
+
+class BulkFinalizeOut(BaseModel):
+    finalized_count: int
+    already_final_count: int
+    failures: list[BulkFinalizeFailure] = Field(default_factory=list)
+    message: str

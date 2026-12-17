@@ -329,3 +329,147 @@ test("admin inputs grades, finalizes, and downloads report card PDFs", async ({
   await page.getByRole("button", { name: "Batch PDF" }).click();
   await verifyPdf(await batchDownload);
 });
+
+test("admin bulk finalizes all report cards in a rombel", async ({ page }) => {
+  const token = await page.evaluate(() => localStorage.getItem("access_token"));
+  const headers = { Authorization: `Bearer ${token}` };
+  const suffix = Date.now().toString().slice(-7);
+  const rombelName = `Rombel Bulk ${suffix}`;
+  const names = [
+    `E2E Bulk Final ${suffix}`,
+    `E2E Bulk Draft ${suffix}`,
+    `E2E Bulk Kosong ${suffix}`,
+  ];
+
+  const yearResponse = await page.request.post(
+    "http://127.0.0.1:18001/api/v1/management/academic-years",
+    {
+      headers,
+      data: { year_name: `TA Bulk ${suffix}`, is_active: false },
+    },
+  );
+  expect(yearResponse.status()).toBe(201);
+  const year = await yearResponse.json();
+
+  const rombelResponse = await page.request.post(
+    "http://127.0.0.1:18001/api/v1/management/rombels",
+    {
+      headers,
+      data: { name: rombelName, academic_year_id: year.id },
+    },
+  );
+  expect(rombelResponse.status()).toBe(201);
+  const rombel = await rombelResponse.json();
+
+  const students: { id: string }[] = [];
+  for (let index = 0; index < names.length; index += 1) {
+    const fullName = names[index];
+    const studentResponse = await page.request.post(
+      "http://127.0.0.1:18001/api/v1/management/students",
+      {
+        headers,
+        data: {
+          full_name: fullName,
+          nisn: `E2E-BULK-${suffix}-${index}`,
+          rombel_id: rombel.id,
+        },
+      },
+    );
+    expect(studentResponse.status()).toBe(201);
+    students.push(await studentResponse.json());
+  }
+
+  const subjectsResponse = await page.request.get(
+    "http://127.0.0.1:18001/api/v1/erapor/subjects",
+    {
+      headers,
+      params: {
+        academic_year_id: year.id,
+        rombel_id: rombel.id,
+        semester: "GANJIL",
+      },
+    },
+  );
+  expect(subjectsResponse.status()).toBe(200);
+  const subject = (
+    (await subjectsResponse.json()) as { id: string; code: string }[]
+  ).find((item) => item.code === "E2E-MTK");
+  expect(subject).toBeTruthy();
+
+  const saveGrades = await page.request.put(
+    "http://127.0.0.1:18001/api/v1/erapor/grades",
+    {
+      headers,
+      data: {
+        academic_year_id: year.id,
+        semester: "GANJIL",
+        rombel_id: rombel.id,
+        subject_id: subject!.id,
+        kkm: 70,
+        entries: [
+          { student_id: students[0].id, final_score: 85 },
+          { student_id: students[1].id, final_score: 75 },
+        ],
+      },
+    },
+  );
+  expect(saveGrades.status()).toBe(200);
+
+  await page.goto(
+    `/erapor/rapor?academic_year_id=${year.id}&semester=GANJIL&rombel_id=${rombel.id}`,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Rapor kelas" }),
+  ).toBeVisible();
+  const tableRows = page.locator(".reports-table tbody tr");
+  await expect(tableRows).toHaveCount(3);
+  for (const fullName of names) {
+    await expect(tableRows.filter({ hasText: fullName })).toHaveCount(1);
+  }
+
+  const finalizeResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/v1/erapor/cards/finalize-bulk") &&
+      response.request().method() === "POST",
+  );
+  const confirmPromise = page.waitForEvent("dialog");
+  const clickPromise = page
+    .getByRole("button", { name: "Finalisasi Rombel" })
+    .click();
+  const confirm = await confirmPromise;
+  expect(confirm.message()).toContain(rombelName);
+  expect(confirm.message()).toContain("belum lengkap");
+  await confirm.accept();
+  await clickPromise;
+
+  const finalizeResponse = await finalizeResponsePromise;
+  expect(finalizeResponse.status()).toBe(200);
+  const result = await finalizeResponse.json();
+  expect(result.finalized_count).toBe(2);
+  expect(result.already_final_count).toBe(0);
+  expect(result.failures).toHaveLength(1);
+  expect(result.failures[0].student_name).toBe(names[2]);
+  expect(result.failures[0].reason).toBe("Rapor belum dibuat");
+
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Sebagian rapor difinalisasi");
+  await expect(toast).toContainText("2 rapor difinalisasi");
+  await expect(toast).toContainText(names[2]);
+  await expect(toast).toContainText("Rapor belum dibuat");
+
+  await expect(
+    tableRows
+      .filter({ hasText: names[0] })
+      .locator('[data-label="Status"]'),
+  ).toHaveText("FINAL");
+  await expect(
+    tableRows
+      .filter({ hasText: names[1] })
+      .locator('[data-label="Status"]'),
+  ).toHaveText("FINAL");
+  await expect(
+    tableRows
+      .filter({ hasText: names[2] })
+      .locator('[data-label="Status"]'),
+  ).toHaveText("BELUM ADA");
+});

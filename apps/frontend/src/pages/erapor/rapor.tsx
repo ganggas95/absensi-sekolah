@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  CheckCheck,
   Download,
   Eye,
   Pencil,
@@ -25,6 +26,7 @@ import {
 import { api } from "../../services/api";
 import type {
   AcademicYear,
+  BulkFinalizeResult,
   ERaporProfile,
   Extracurricular,
   GradingMode,
@@ -64,7 +66,11 @@ type CardForm = {
   extracurriculars: Extracurricular[];
 };
 
-type ToastState = { title: string; message: string; variant: "success" | "error" };
+type ToastState = {
+  title: string;
+  message: string;
+  variant: "success" | "error" | "warning";
+};
 
 const semesters: { value: Semester; label: string }[] = [
   { value: "GANJIL", label: "Semester Ganjil" },
@@ -532,6 +538,49 @@ export default function ERaporCardsPage() {
       }),
   });
 
+  const finalizeRombel = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post("/erapor/cards/finalize-bulk", {
+          academic_year_id: academicYearId,
+          semester,
+          rombel_id: rombelId,
+        })
+      ).data as BulkFinalizeResult,
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ["erapor"] });
+      const failureDetail = result.failures
+        .slice(0, 3)
+        .map((failure) => `${failure.student_name} (${failure.reason})`)
+        .join("; ");
+      const message = failureDetail
+        ? `${result.message} ${failureDetail}${
+            result.failures.length > 3 ? "; ..." : ""
+          }`
+        : result.message;
+      const noWork =
+        result.finalized_count === 0 && result.already_final_count === 0;
+      setToast({
+        title: result.failures.length
+          ? result.finalized_count
+            ? "Sebagian rapor difinalisasi"
+            : "Finalisasi rombel belum lengkap"
+          : noWork
+            ? "Tidak ada rapor untuk difinalisasi"
+            : "Finalisasi rombel selesai",
+        message,
+        variant:
+          result.failures.length || noWork ? "warning" : "success",
+      });
+    },
+    onError: (error) =>
+      setToast({
+        title: "Gagal finalisasi rombel",
+        message: errorMessage(error, "Finalisasi rombel gagal. Coba lagi."),
+        variant: "error",
+      }),
+  });
+
   const reopen = useMutation({
     mutationFn: async () =>
       (
@@ -558,6 +607,20 @@ export default function ERaporCardsPage() {
         variant: "error",
       }),
   });
+
+  function confirmFinalizeRombel() {
+    const rombelName =
+      rombels.data?.find((rombel) => rombel.id === rombelId)?.name ||
+      "rombel ini";
+    if (
+      !window.confirm(
+        `Finalisasi semua rapor di ${rombelName}? Rapor yang belum lengkap akan dilewati dan rapor yang sudah final tidak berubah.`,
+      )
+    ) {
+      return;
+    }
+    finalizeRombel.mutate();
+  }
 
   async function downloadBatch() {
     try {
@@ -750,6 +813,15 @@ export default function ERaporCardsPage() {
                 <h3>{rombelId ? "Rapor kelas" : "Pilih kelas"}</h3>
               </div>
               <div className="toolbar">
+                <button
+                  type="button"
+                  className="button-with-icon"
+                  disabled={!rombelId || roster.isPending || finalizeRombel.isPending}
+                  onClick={confirmFinalizeRombel}
+                >
+                  <CheckCheck size={16} aria-hidden="true" />
+                  {finalizeRombel.isPending ? "Memfinalisasi..." : "Finalisasi Rombel"}
+                </button>
                 <button type="button" className="button-with-icon" onClick={downloadBatch}>
                   <Download size={16} aria-hidden="true" />
                   Batch PDF

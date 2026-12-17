@@ -30,6 +30,9 @@ from app.schemas import (
     BatchGradesOut,
     BatchGradesRequest,
     BatchPdfRequest,
+    BulkFinalizeFailure,
+    BulkFinalizeOut,
+    BulkFinalizeRequest,
     ERaporContextOut,
     ERaporHomeroomContextOut,
     ERaporGradeContext,
@@ -1349,6 +1352,102 @@ def finalize_report_card(
     db.commit()
     db.refresh(card)
     return _report_card_out(db, card)
+
+
+@router.post("/cards/finalize-bulk", response_model=BulkFinalizeOut)
+def finalize_report_cards_by_rombel(
+    payload: BulkFinalizeRequest,
+    current: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    _validate_context(db, payload.academic_year_id, payload.rombel_id)
+    students = (
+        db.query(Student)
+        .filter(
+            Student.rombel_id == payload.rombel_id,
+            Student.is_active.is_(True),
+        )
+        .order_by(Student.full_name, Student.id)
+        .all()
+    )
+    cards_by_student: dict[UUID, ReportCard] = {}
+    if students:
+        cards = (
+            db.query(ReportCard)
+            .options(selectinload(ReportCard.subjects))
+            .filter(
+                ReportCard.academic_year_id == payload.academic_year_id,
+                ReportCard.semester == payload.semester,
+                ReportCard.student_id.in_([student.id for student in students]),
+            )
+            .all()
+        )
+        cards_by_student = {card.student_id: card for card in cards}
+
+    finalized = 0
+    already_final = 0
+    failures: list[BulkFinalizeFailure] = []
+    try:
+        for student in students:
+            card = cards_by_student.get(student.id)
+            if card is None:
+                failures.append(
+                    BulkFinalizeFailure(
+                        student_id=student.id,
+                        student_name=student.full_name,
+                        reason="Rapor belum dibuat",
+                    )
+                )
+                continue
+            if card.rombel_id != payload.rombel_id:
+                failures.append(
+                    BulkFinalizeFailure(
+                        student_id=student.id,
+                        student_name=student.full_name,
+                        reason="Rapor tercatat di rombel lain",
+                    )
+                )
+                continue
+            if card.status == ReportStatus.FINAL:
+                already_final += 1
+                continue
+            try:
+                # One incomplete card must not abort the rest of the rombel.
+                with db.begin_nested():
+                    finalize_card(db, card, current)
+                finalized += 1
+            except HTTPException as exc:
+                failures.append(
+                    BulkFinalizeFailure(
+                        student_id=student.id,
+                        student_name=student.full_name,
+                        reason=str(exc.detail),
+                    )
+                )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    if not students:
+        message = "Tidak ada siswa aktif di rombel ini."
+    else:
+        parts = []
+        if finalized:
+            parts.append(f"{finalized} rapor difinalisasi")
+        if already_final:
+            parts.append(f"{already_final} rapor sudah final")
+        if failures:
+            parts.append(f"{len(failures)} rapor belum dapat difinalisasi")
+        message = (
+            ", ".join(parts) + "." if parts else "Tidak ada rapor untuk difinalisasi."
+        )
+    return BulkFinalizeOut(
+        finalized_count=finalized,
+        already_final_count=already_final,
+        failures=failures,
+        message=message,
+    )
 
 
 @router.post("/cards/{student_id}/reopen", response_model=ReportCardOut)
