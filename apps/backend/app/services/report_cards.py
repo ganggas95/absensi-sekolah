@@ -311,6 +311,11 @@ def get_graded_subject_ids(
             ReportCard.academic_year_id == academic_year_id,
             ReportCard.semester == semester,
             ReportCard.rombel_id == rombel_id,
+            or_(
+                ReportCardSubject.knowledge_score.is_not(None),
+                ReportCardSubject.skills_score.is_not(None),
+                ReportCardSubject.final_score.is_not(None),
+            ),
         )
         .distinct()
         .all()
@@ -469,8 +474,13 @@ def update_card_subjects(
 
 
 def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
+    # Serialize finalization with component-grade saves that lock the same row.
+    db.refresh(card, with_for_update=True)
     if card.status == ReportStatus.FINAL:
         return card
+    from app.services.assessment_grading import sync_card_for_active_scheme
+
+    sync_card_for_active_scheme(db, card, actor)
     if not card.subjects:
         raise HTTPException(
             status_code=422, detail="Rapor harus memiliki minimal satu mata pelajaran"
@@ -519,6 +529,17 @@ def finalize_card(db: Session, card: ReportCard, actor: User) -> ReportCard:
         subject = db.get(Subject, row.subject_id)
         if subject is not None:
             row.sort_order = effective_subject_sort_order(subject.sort_order)
+        if (
+            row.assessment_scheme_id
+            and row.grade_breakdown
+            and row.grade_breakdown.get("complete")
+        ):
+            # The active composition already produced the authoritative final
+            # score; K13's manual P/K averaging must not overwrite it.
+            row.predicate = predicate_for(
+                row.final_score, row.kkm, row.interval_length
+            )
+            continue
         row.final_score, row.predicate = compute_final_score(
             card.grading_mode,
             row.knowledge_score,

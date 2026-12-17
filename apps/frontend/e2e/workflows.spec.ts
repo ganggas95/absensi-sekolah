@@ -164,8 +164,12 @@ test("creates year, user, teacher profile, and rombel", async ({ page }) => {
   await rombelDialog.locator("form select").nth(0).selectOption({ label: yearName });
   await rombelDialog.locator("form select").nth(1).selectOption({ label: `Guru E2E ${suffix}` });
   await page.getByRole("button", { name: "Simpan" }).click();
+  await expect(rombelDialog).toBeHidden();
+  await page.getByRole("searchbox", { name: "Cari Rombel" }).fill(`Rombel E2E ${suffix}`);
+  await expect(page.getByRole("searchbox", { name: "Cari Rombel" })).toHaveValue(`Rombel E2E ${suffix}`);
   await expect(page.getByText(`Rombel E2E ${suffix}`)).toBeVisible();
   await page.reload();
+  await page.getByRole("searchbox", { name: "Cari Rombel" }).fill(`Rombel E2E ${suffix}`);
   await expect(page.getByText(`Rombel E2E ${suffix}`)).toBeVisible();
 });
 

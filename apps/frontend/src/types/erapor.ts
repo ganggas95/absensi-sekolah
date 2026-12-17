@@ -223,6 +223,8 @@ export type GradeMatrixStudent = {
   final_score: number | null;
   predicate: string | null;
   description: string | null;
+  missing_sources: string[];
+  grade_breakdown: GradeBreakdown | null;
 };
 
 export type GradeMatrix = {
@@ -233,7 +235,153 @@ export type GradeMatrix = {
   subject_name: string;
   kkm: number | null;
   interval_length: number | null;
+  formula_active: boolean;
+  scheme_version: number | null;
   students: GradeMatrixStudent[];
+};
+
+export type GradeBreakdown = {
+  version: number;
+  weights: Record<string, number>;
+  normalized_weights: Record<string, number>;
+  daily: { knowledge: number | null; skills: number | null; knowledge_count: number; skills_count: number };
+  mid: { knowledge: number | null; skills: number | null };
+  exam: { knowledge: number | null; skills: number | null };
+  attendance: { score: number | null; recorded_sessions: number; counts: Record<string, number> };
+  knowledge: number | null;
+  skills: number | null;
+  academic: number | null;
+  final: number | null;
+  missing: string[];
+  complete: boolean;
+};
+
+export type AcademicTerm = {
+  id: string;
+  academic_year_id: string;
+  academic_year_name: string;
+  semester: Semester;
+  start_date: string;
+  end_date: string;
+  active_scheme_version: number | null;
+  active_scheme_id: string | null;
+};
+
+export type AssessmentScheme = {
+  id: string;
+  term_id: string;
+  version: number;
+  is_active: boolean;
+  include_daily: boolean;
+  daily_weight: number;
+  include_mid: boolean;
+  mid_weight: number;
+  include_exam: boolean;
+  exam_weight: number;
+  include_attendance: boolean;
+  attendance_weight: number;
+  good_threshold: number;
+  attention_threshold: number;
+  alpha_threshold: number;
+  late_threshold: number;
+  truancy_threshold: number;
+  created_by_name: string | null;
+  created_at: string;
+};
+
+export type AssessmentSchemeList = {
+  term: AcademicTerm;
+  active: AssessmentScheme | null;
+  versions: AssessmentScheme[];
+};
+
+export type AssessmentSchemePreview = {
+  term_id: string;
+  normalized_weights: Record<string, number>;
+  draft_card_count: number;
+  final_card_count: number;
+  subjects_evaluated: number;
+  subjects_changed: number;
+  subjects_incomplete: number;
+  warnings: string[];
+};
+
+export type ExamComponent = "MID_SEMESTER" | "SEMESTER";
+
+export type ExamGradeStudent = {
+  student_id: string;
+  full_name: string;
+  nisn: string | null;
+  card_status: ReportStatus | null;
+  grade_locked: boolean;
+  knowledge_score: number | null;
+  skills_score: number | null;
+};
+
+export type ExamGradeMatrix = {
+  term_id: string;
+  academic_year_id: string;
+  semester: Semester;
+  rombel_id: string;
+  subject_id: string;
+  subject_name: string;
+  component: ExamComponent;
+  can_edit: boolean;
+  students: ExamGradeStudent[];
+};
+
+export type UASSummaryRow = {
+  rombel_id: string;
+  rombel_name: string;
+  subject_id: string;
+  subject_name: string;
+  student_count: number;
+  entered_count: number;
+  completion_percentage: number;
+  average_knowledge: number | null;
+  average_skills: number | null;
+  kkm: number;
+  below_kkm_count: number;
+};
+
+export type StudentAchievementRow = {
+  student_id: string;
+  student_name: string;
+  rombel_id: string;
+  rombel_name: string;
+  average_knowledge: number | null;
+  average_skills: number | null;
+  assessed_subjects: number;
+  incomplete_subjects: number;
+  is_good: boolean;
+  needs_improvement: boolean;
+};
+
+export type StudentAttendanceRiskRow = {
+  student_id: string;
+  student_name: string;
+  rombel_id: string;
+  rombel_name: string;
+  alpha_days: number;
+  late_sessions: number;
+  truancy_days: number;
+  recorded_sessions: number;
+  needs_attention: boolean;
+};
+
+export type AcademicDashboard = {
+  term: AcademicTerm;
+  rombel_id: string | null;
+  subject_id: string | null;
+  good_threshold: number;
+  attention_threshold: number;
+  alpha_threshold: number;
+  late_threshold: number;
+  truancy_threshold: number;
+  formula_active: boolean;
+  uas_summary: UASSummaryRow[];
+  students: StudentAchievementRow[];
+  attendance: StudentAttendanceRiskRow[];
 };
 
 export type ERaporProfile = {

@@ -5,6 +5,7 @@ from typing import Annotated, Generic, Literal, Self, TypeVar
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import (
+    AssessmentComponent,
     AttendanceStatus,
     EventAttendanceStatus,
     ExamPeriodType,
@@ -689,6 +690,9 @@ class AttendanceSessionOut(BaseModel):
     closed_by: uuid.UUID | None
     closed_at: datetime | None
     is_open: bool
+    material: str | None = None
+    material_updated_by_name: str | None = None
+    material_updated_at: datetime | None = None
 
 
 class AttendanceConfigOut(BaseModel):
@@ -1323,6 +1327,8 @@ class GradeMatrixStudent(BaseModel):
     final_score: float | None = None
     predicate: str | None = None
     description: str | None = None
+    missing_sources: list[str] = Field(default_factory=list)
+    grade_breakdown: dict | None = None
 
 
 class GradeMatrixOut(BaseModel):
@@ -1333,6 +1339,8 @@ class GradeMatrixOut(BaseModel):
     subject_name: str
     kkm: float | None = None
     interval_length: float | None = None
+    formula_active: bool = False
+    scheme_version: int | None = None
     students: list[GradeMatrixStudent] = Field(default_factory=list)
 
 
@@ -1594,3 +1602,244 @@ class BulkFinalizeOut(BaseModel):
     already_final_count: int
     failures: list[BulkFinalizeFailure] = Field(default_factory=list)
     message: str
+
+
+class SessionMaterialUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    material: str | None = Field(default=None, max_length=5000)
+
+
+class SessionDailyGradeEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: uuid.UUID
+    knowledge_score: float | None = Field(default=None, ge=0, le=100)
+    skills_score: float | None = Field(default=None, ge=0, le=100)
+
+
+class SessionDailyGradeBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[SessionDailyGradeEntry] = Field(default_factory=list, max_length=500)
+
+
+class SessionDailyGradeStudent(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    knowledge_score: float | None = None
+    skills_score: float | None = None
+    card_status: ReportStatus | None = None
+    grade_locked: bool = False
+
+
+class SessionDailyGradesOut(BaseModel):
+    session_id: uuid.UUID
+    subject_id: uuid.UUID
+    subject_name: str
+    is_open: bool
+    can_edit: bool
+    students: list[SessionDailyGradeStudent] = Field(default_factory=list)
+
+
+class SessionDailyGradesSaved(BaseModel):
+    saved_count: int
+    cleared_count: int
+    students: list[SessionDailyGradeStudent] = Field(default_factory=list)
+
+
+class AcademicTermUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    academic_year_id: uuid.UUID
+    semester: Semester
+    start_date: date_type
+    end_date: date_type
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> Self:
+        if self.end_date < self.start_date:
+            raise ValueError("Tanggal selesai tidak boleh sebelum tanggal mulai")
+        return self
+
+
+class AcademicTermOut(BaseModel):
+    id: uuid.UUID
+    academic_year_id: uuid.UUID
+    academic_year_name: str
+    semester: Semester
+    start_date: date_type
+    end_date: date_type
+    active_scheme_version: int | None = None
+    active_scheme_id: uuid.UUID | None = None
+
+
+class AssessmentSchemeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term_id: uuid.UUID
+    include_daily: bool = True
+    daily_weight: int = Field(default=30, ge=0, le=100)
+    include_mid: bool = True
+    mid_weight: int = Field(default=20, ge=0, le=100)
+    include_exam: bool = True
+    exam_weight: int = Field(default=40, ge=0, le=100)
+    include_attendance: bool = True
+    attendance_weight: int = Field(default=10, ge=0, le=100)
+    good_threshold: float = Field(default=85, ge=0, le=100)
+    attention_threshold: float = Field(default=75, ge=0, le=100)
+    alpha_threshold: int = Field(default=3, ge=0, le=1000)
+    late_threshold: int = Field(default=3, ge=0, le=1000)
+    truancy_threshold: int = Field(default=2, ge=0, le=1000)
+
+    @model_validator(mode="after")
+    def validate_composition(self) -> Self:
+        if not any((self.include_daily, self.include_mid, self.include_exam)):
+            raise ValueError("Pilih minimal satu sumber akademik")
+        if self.include_daily and self.daily_weight <= 0:
+            raise ValueError("Bobot Nilai Harian harus lebih dari 0")
+        if self.include_mid and self.mid_weight <= 0:
+            raise ValueError("Bobot Nilai Mid Semester harus lebih dari 0")
+        if self.include_exam and self.exam_weight <= 0:
+            raise ValueError("Bobot Ujian Semester harus lebih dari 0")
+        if self.include_attendance and self.attendance_weight <= 0:
+            raise ValueError("Bobot Nilai Absensi harus lebih dari 0")
+        if self.good_threshold <= self.attention_threshold:
+            raise ValueError("Ambang baik harus lebih tinggi dari ambang perlu peningkatan")
+        return self
+
+
+class AssessmentSchemeOut(BaseModel):
+    id: uuid.UUID
+    term_id: uuid.UUID
+    version: int
+    is_active: bool
+    include_daily: bool
+    daily_weight: int
+    include_mid: bool
+    mid_weight: int
+    include_exam: bool
+    exam_weight: int
+    include_attendance: bool
+    attendance_weight: int
+    good_threshold: float
+    attention_threshold: float
+    alpha_threshold: int
+    late_threshold: int
+    truancy_threshold: int
+    created_by_name: str | None = None
+    created_at: datetime
+
+
+class AssessmentSchemeListOut(BaseModel):
+    term: AcademicTermOut
+    active: AssessmentSchemeOut | None = None
+    versions: list[AssessmentSchemeOut] = Field(default_factory=list)
+
+
+class ExamGradeEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: uuid.UUID
+    knowledge_score: float | None = Field(default=None, ge=0, le=100)
+    skills_score: float | None = Field(default=None, ge=0, le=100)
+
+
+class ExamGradeBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[ExamGradeEntry] = Field(default_factory=list, max_length=500)
+
+
+class ExamGradeStudent(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    nisn: str | None = None
+    card_status: ReportStatus | None = None
+    grade_locked: bool = False
+    knowledge_score: float | None = None
+    skills_score: float | None = None
+
+
+class ExamGradeMatrixOut(BaseModel):
+    term_id: uuid.UUID
+    academic_year_id: uuid.UUID
+    semester: Semester
+    rombel_id: uuid.UUID
+    subject_id: uuid.UUID
+    subject_name: str
+    component: AssessmentComponent
+    can_edit: bool = False
+    students: list[ExamGradeStudent] = Field(default_factory=list)
+
+
+class ExamGradeSaved(BaseModel):
+    saved_count: int
+    cleared_count: int
+    students: list[ExamGradeStudent] = Field(default_factory=list)
+
+
+class UASSummaryRow(BaseModel):
+    rombel_id: uuid.UUID
+    rombel_name: str
+    subject_id: uuid.UUID
+    subject_name: str
+    student_count: int
+    entered_count: int
+    completion_percentage: int
+    average_knowledge: float | None = None
+    average_skills: float | None = None
+    kkm: float
+    below_kkm_count: int = 0
+
+
+class StudentAchievementRow(BaseModel):
+    student_id: uuid.UUID
+    student_name: str
+    rombel_id: uuid.UUID
+    rombel_name: str
+    average_knowledge: float | None = None
+    average_skills: float | None = None
+    assessed_subjects: int = 0
+    incomplete_subjects: int = 0
+    is_good: bool = False
+    needs_improvement: bool = False
+
+
+class StudentAttendanceRiskRow(BaseModel):
+    student_id: uuid.UUID
+    student_name: str
+    rombel_id: uuid.UUID
+    rombel_name: str
+    alpha_days: int = 0
+    late_sessions: int = 0
+    truancy_days: int = 0
+    recorded_sessions: int = 0
+    needs_attention: bool = False
+
+
+class AcademicDashboardOut(BaseModel):
+    term: AcademicTermOut
+    rombel_id: uuid.UUID | None = None
+    subject_id: uuid.UUID | None = None
+    good_threshold: float
+    attention_threshold: float
+    alpha_threshold: int
+    late_threshold: int
+    truancy_threshold: int
+    formula_active: bool = False
+    uas_summary: list[UASSummaryRow] = Field(default_factory=list)
+    students: list[StudentAchievementRow] = Field(default_factory=list)
+    attendance: list[StudentAttendanceRiskRow] = Field(default_factory=list)
+
+
+class AssessmentSchemePreviewOut(BaseModel):
+    term_id: uuid.UUID
+    normalized_weights: dict[str, float]
+    draft_card_count: int
+    final_card_count: int
+    subjects_evaluated: int
+    subjects_changed: int
+    subjects_incomplete: int
+    warnings: list[str] = Field(default_factory=list)

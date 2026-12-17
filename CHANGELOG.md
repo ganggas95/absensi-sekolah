@@ -10,6 +10,20 @@ Alembic head yang wajib dijalankan.
 
 ## [Unreleased]
 
+### Added
+
+- Tab Pembahasan/Materi dan Nilai Harian (Pengetahuan/Keterampilan) pada sesi
+  absensi KBM. Nilai kosong dapat disimpan tanpa dianggap nol.
+- Input Nilai Ujian untuk Mid Semester dan Ujian Semester, mengikuti scope
+  kelas/mapel E-Rapor serta penguncian rapor FINAL. Mid Semester tidak memiliki
+  cetak.
+- Periode semester bertanggal, komposisi nilai berversi dengan centang sumber
+  dan bobot, pratinjau dampak, serta perhitungan Knowledge/Skills/Nilai Semester
+  di server.
+- Dasbor Akademik: ringkasan UAS, siswa dengan capaian baik/perlu peningkatan,
+  dan indikator kehadiran (hari alpha, terlambat, indikasi bolos).
+- Migrasi `0025_grade_composition`.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

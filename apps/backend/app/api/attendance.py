@@ -9,16 +9,20 @@ from app.core.config import get_settings
 from app.db import get_db
 from app.deps import require_admin_or_guru
 from app.models import (
+    AcademicTerm,
     AttendanceConfig,
     AttendanceSession,
     AttendanceStatus,
     AcademicYear,
     DailyAttendance,
     EventAttendance,
+    ReportCard,
+    ReportStatus,
     Role,
     Rombel,
     ScheduleEvent,
     ScheduleEventType,
+    SessionDailyGrade,
     Student,
     Subject,
     Teacher,
@@ -39,6 +43,11 @@ from app.schemas import (
     FaceVerifyOut,
     ScheduleAttendanceStat,
     ScheduleEventOut,
+    SessionDailyGradeBatch,
+    SessionDailyGradeStudent,
+    SessionDailyGradesOut,
+    SessionDailyGradesSaved,
+    SessionMaterialUpdate,
     StudentAttendanceStat,
     TeacherDashboardStatsOut,
 )
@@ -109,6 +118,11 @@ def _local_today() -> date:
 
 def _session_out(db: Session, session: AttendanceSession) -> AttendanceSessionOut:
     opener = db.get(User, session.opened_by) if session.opened_by else None
+    material_actor = (
+        db.get(User, session.material_updated_by)
+        if session.material_updated_by
+        else None
+    )
     return AttendanceSessionOut(
         id=session.id,
         schedule_event_id=session.schedule_event_id,
@@ -119,6 +133,9 @@ def _session_out(db: Session, session: AttendanceSession) -> AttendanceSessionOu
         closed_by=session.closed_by,
         closed_at=session.closed_at,
         is_open=session.closed_at is None,
+        material=session.material,
+        material_updated_by_name=material_actor.full_name if material_actor else None,
+        material_updated_at=session.material_updated_at,
     )
 
 
@@ -787,4 +804,234 @@ def get_teacher_dashboard_stats(
         top_absent_students=top_absent,
         top_diligent_students=top_diligent,
         schedule_attendance_rates=schedule_rates,
+    )
+
+
+def _session_schedule_and_school(
+    db: Session, session: AttendanceSession, user: User
+) -> ScheduleEvent:
+    schedule = db.get(ScheduleEvent, session.schedule_event_id)
+    if schedule is None:
+        raise HTTPException(status_code=404, detail="Jadwal sesi tidak ditemukan")
+    require_schedule_teacher(schedule, user, db)
+    return schedule
+
+
+def _session_students(db: Session, schedule: ScheduleEvent) -> list[Student]:
+    students = (
+        db.query(Student)
+        .filter(
+            Student.rombel_id.in_(schedule.rombel_ids),
+            Student.is_active.is_(True),
+        )
+        .order_by(Student.full_name, Student.id)
+        .all()
+    )
+    unique: dict[UUID, Student] = {}
+    for student in students:
+        unique.setdefault(student.id, student)
+    return list(unique.values())
+
+
+def _daily_grade_rows(
+    db: Session,
+    session: AttendanceSession,
+    schedule: ScheduleEvent,
+    user: User,
+    students: list[Student],
+) -> SessionDailyGradesOut:
+    term = (
+        db.query(AcademicTerm)
+        .filter(
+            AcademicTerm.academic_year_id == schedule.academic_year_id,
+            AcademicTerm.start_date <= session.session_date,
+            AcademicTerm.end_date >= session.session_date,
+        )
+        .first()
+    )
+    grades = {
+        grade.student_id: grade
+        for grade in db.query(SessionDailyGrade)
+        .filter(SessionDailyGrade.session_id == session.id)
+        .all()
+    }
+    cards = {}
+    if term is not None:
+        cards = {
+            card.student_id: card
+            for card in db.query(ReportCard)
+            .filter(
+                ReportCard.academic_year_id == term.academic_year_id,
+                ReportCard.semester == term.semester,
+                ReportCard.student_id.in_([student.id for student in students]),
+            )
+            .all()
+        }
+    subject = db.get(Subject, schedule.subject_id)
+    rows = []
+    for student in students:
+        grade = grades.get(student.id)
+        card = cards.get(student.id)
+        locked = bool(card and card.status == ReportStatus.FINAL)
+        rows.append(
+            SessionDailyGradeStudent(
+                student_id=student.id,
+                full_name=student.full_name,
+                nisn=student.nisn,
+                knowledge_score=(
+                    float(grade.knowledge_score)
+                    if grade and grade.knowledge_score is not None
+                    else None
+                ),
+                skills_score=(
+                    float(grade.skills_score)
+                    if grade and grade.skills_score is not None
+                    else None
+                ),
+                card_status=card.status if card else None,
+                grade_locked=locked,
+            )
+        )
+    return SessionDailyGradesOut(
+        session_id=session.id,
+        subject_id=schedule.subject_id,
+        subject_name=subject.name if subject else "",
+        is_open=session.closed_at is None,
+        can_edit=session.closed_at is None,
+        students=rows,
+    )
+
+
+@router.put("/daily/sessions/{session_id}/material", response_model=AttendanceSessionOut)
+def update_session_material(
+    session_id: UUID,
+    payload: SessionMaterialUpdate,
+    current: User = Depends(require_admin_or_guru),
+    db: Session = Depends(get_db),
+):
+    session = db.get(AttendanceSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
+    _session_schedule_and_school(db, session, current)
+    if session.closed_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Sesi sudah ditutup. Buka kembali sesi untuk mengubah materi.",
+        )
+    cleaned = (payload.material or "").strip() or None
+    if cleaned and len(cleaned) > 5000:
+        raise HTTPException(status_code=422, detail="Materi maksimal 5000 karakter")
+    session.material = cleaned
+    session.material_updated_by = current.id
+    session.material_updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(session)
+    return _session_out(db, session)
+
+
+@router.get("/daily/sessions/{session_id}/grades", response_model=SessionDailyGradesOut)
+def get_session_daily_grades(
+    session_id: UUID,
+    current: User = Depends(require_admin_or_guru),
+    db: Session = Depends(get_db),
+):
+    session = db.get(AttendanceSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
+    schedule = _session_schedule_and_school(db, session, current)
+    return _daily_grade_rows(
+        db, session, schedule, current, _session_students(db, schedule)
+    )
+
+
+@router.put("/daily/sessions/{session_id}/grades", response_model=SessionDailyGradesSaved)
+def save_session_daily_grades(
+    session_id: UUID,
+    payload: SessionDailyGradeBatch,
+    current: User = Depends(require_admin_or_guru),
+    db: Session = Depends(get_db),
+):
+    session = db.get(AttendanceSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
+    schedule = _session_schedule_and_school(db, session, current)
+    if session.closed_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Sesi sudah ditutup. Buka kembali sesi untuk mengubah nilai harian.",
+        )
+    students = {student.id: student for student in _session_students(db, schedule)}
+    entries = payload.entries
+    ids = [entry.student_id for entry in entries]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=422, detail="Siswa tidak boleh duplikat")
+    missing = [str(student_id) for student_id in ids if student_id not in students]
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail="Ada siswa yang bukan peserta sesi ini",
+        )
+    term = (
+        db.query(AcademicTerm)
+        .filter(
+            AcademicTerm.academic_year_id == schedule.academic_year_id,
+            AcademicTerm.start_date <= session.session_date,
+            AcademicTerm.end_date >= session.session_date,
+        )
+        .first()
+    )
+    cards = {}
+    if term is not None:
+        cards = {
+            card.student_id: card
+            for card in db.query(ReportCard)
+            .filter(
+                ReportCard.academic_year_id == term.academic_year_id,
+                ReportCard.semester == term.semester,
+                ReportCard.student_id.in_(ids),
+            )
+            .with_for_update()
+            .all()
+        }
+    existing = {
+        row.student_id: row
+        for row in db.query(SessionDailyGrade)
+        .filter(SessionDailyGrade.session_id == session.id)
+        .all()
+    }
+    now = datetime.now(timezone.utc)
+    saved = cleared = 0
+    for entry in entries:
+        card = cards.get(entry.student_id)
+        current_row = existing.get(entry.student_id)
+        old_k = float(current_row.knowledge_score) if current_row and current_row.knowledge_score is not None else None
+        old_s = float(current_row.skills_score) if current_row and current_row.skills_score is not None else None
+        if card and card.status == ReportStatus.FINAL and (
+            old_k != entry.knowledge_score or old_s != entry.skills_score
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Rapor {card.student_name} sudah final dan nilai harian terkunci",
+            )
+        if entry.knowledge_score is None and entry.skills_score is None:
+            if current_row is not None:
+                db.delete(current_row)
+                cleared += 1
+            continue
+        if current_row is None:
+            current_row = SessionDailyGrade(
+                session_id=session.id,
+                student_id=entry.student_id,
+                created_at=now,
+            )
+            db.add(current_row)
+        current_row.knowledge_score = entry.knowledge_score
+        current_row.skills_score = entry.skills_score
+        current_row.updated_by = current.id
+        current_row.updated_at = now
+        saved += 1
+    db.commit()
+    result = _daily_grade_rows(db, session, schedule, current, list(students.values()))
+    return SessionDailyGradesSaved(
+        saved_count=saved, cleared_count=cleared, students=result.students
     )

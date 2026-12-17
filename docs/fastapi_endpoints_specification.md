@@ -250,3 +250,19 @@ KKM master-data extensions:
 - Extracurricular master data is available at `GET/POST/PUT/DELETE /api/v1/management/extracurriculars`; each row belongs to an academic year and has `name`, `sort_order`, and `is_active`. Names are unique per academic year; DELETE deactivates.
 - Report-card extracurricular rows reference `extracurricular_id`; the report stores a name snapshot. Finalization adds any active master rows missing from the card.
 - The KKM PDF prints foundation/accreditation/contact fields from School Configuration, NIS/class/parent snapshots from the report card, KKM and numeric/spelled scores per subject, achievements, total/average/rank, extracurriculars, personality aspects, attendance, and the parent/headmaster/homeroom-teacher signature block.
+
+Penilaian terpadu (`/api/v1/erapor` and session attendance):
+
+- `GET /erapor/terms?academic_year_id=`: Admin or Guru. Lists semester periods with dates and the active composition version.
+- `PUT /erapor/terms`: Admin. Upserts `{academic_year_id, semester, start_date, end_date}`. Rejects an end date before the start date and any overlap with another period (409).
+- `GET /erapor/assessment-schemes?term_id=`: Admin or Guru. Returns the active scheme and all retained versions.
+- `POST /erapor/assessment-schemes/preview`: Admin. Same body as create. Returns normalized weights, counts of DRAFT/FINAL cards, evaluated/changed/incomplete subjects, and warnings without changing data.
+- `POST /erapor/assessment-schemes`: Admin. Creates a new active version (older versions become inactive). Body includes the four source checkboxes and weights (0–100), dashboard thresholds, and attendance thresholds. At least one academic source is required; checked sources need positive weight; the good threshold must exceed the attention threshold. Rapor FINAL is never changed. When a DRAFT subject with legacy manual scores is first recomputed, those scores are retained inside `grade_breakdown.legacy_manual` for audit.
+- `GET /erapor/exam-grades?term_id=&rombel_id=&subject_id=&component=`: Admin or scoped Guru. Matrix of active students with existing Mid Semester or UAS knowledge/skills, report-card status, and per-student lock. Access follows the existing subject/rombel e-Rapor scope.
+- `PUT /erapor/exam-grades`: Same query parameters. Saves nullable knowledge/skills for a batch of students. Clearing both removes the component row. A FINAL report locks its student (409).
+- `GET /erapor/grades` remains compatible. When the period has an active scheme, each row includes calculated `knowledge_score`, `skills_score`, `final_score`, `missing_sources`, and `grade_breakdown`, with `formula_active=true` and `scheme_version`.
+- `PUT /erapor/grades` returns 409 on a period with an active scheme; manual finals are not accepted.
+- `GET /erapor/dashboard/academic?term_id=&rombel_id=&subject_id=`: Admin or scoped Guru. Returns UAS summary rows (completion, averages, below-KKM counts), student achievement rows (`is_good`/`needs_improvement` against configurable analytic thresholds), and homeroom attendance rows (full-alpha days, late sessions, suspected-truancy days). Subject teachers receive no whole-day attendance rows.
+- `PUT /attendance/daily/sessions/{id}/material`: Owner teacher or Admin, session still open. Upserts plain text up to 5,000 characters; closed sessions return 409.
+- `GET /attendance/daily/sessions/{id}/grades`: Owner teacher or Admin. Returns session roster with knowledge/skills and per-student lock when the report is FINAL.
+- `PUT /attendance/daily/sessions/{id}/grades`: Batch upsert for an open session. Nullable knowledge/skills; zero is stored as a real score; both null clears the row. Non-owner access is 403 and a FINAL student is 409.
