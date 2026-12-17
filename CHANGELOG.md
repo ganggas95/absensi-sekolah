@@ -10,6 +10,46 @@ Alembic head yang wajib dijalankan.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+### Added
+
+- Tab Pembahasan/Materi dan Nilai Harian (Pengetahuan/Keterampilan) pada sesi
+  absensi KBM. Nilai kosong dapat disimpan tanpa dianggap nol.
+- Input Nilai Ujian untuk Mid Semester dan Ujian Semester, mengikuti scope
+  kelas/mapel E-Rapor serta penguncian rapor FINAL. Mid Semester tidak memiliki
+  cetak.
+- Periode semester bertanggal, komposisi nilai berversi dengan centang sumber
+  dan bobot, pratinjau dampak, serta perhitungan Pengetahuan/Keterampilan/Nilai
+  Semester di server.
+- Dasbor Akademik: ringkasan UAS, siswa dengan capaian baik/perlu peningkatan,
+  dan indikator kehadiran (hari alpha, terlambat, indikasi bolos).
+
+### Changed
+
+- Saat komposisi nilai aktif, input nilai akhir manual dinonaktifkan dan
+  ditolak server; nilai rapor dihitung dari komponen.
+- Rapor FINAL menyimpan snapshot komponen, bobot, dan versi skema. Perubahan
+  sumber, bobot, atau koreksi absensi tidak mengubah rapor FINAL.
+- Penyimpanan nilai komponen dan finalisasi diserialisasi dengan penguncian
+  baris rapor agar nilai tidak berubah setelah final.
+- Nilai manual DRAFT yang digantikan komposisi tetap disimpan di
+  `grade_breakdown.legacy_manual` untuk jejak audit.
+
+### Database
+
+- Migrasi `0025_grade_composition` menambahkan `academic_terms`,
+  `assessment_schemes`, `assessment_scores`, `session_daily_grades`, kolom
+  materi sesi, serta snapshot komposisi pada rapor.
+- Alembic head: `0025_grade_composition` (25 migrasi).
+
+### Tests
+
+- Tes backend untuk rumus, kelengkapan komponen, versi skema, penguncian
+  rapor, akses guru, snapshot final, dan dasbor.
+- Playwright E2E untuk materi sesi, nilai harian, input Mid/UAS, komposisi
+  nilai, pratinjau dampak, perpindahan konteks, dan dasbor akademik.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added
@@ -193,7 +233,8 @@ Alembic head: `0018_report_paper_settings` (18 migrasi).
 - Compose produksi menjalankan `alembic upgrade head` melalui service `migrate`
   sebelum backend dinyalakan.
 
-[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/ganggas95/absensi-sekolah/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.4.0
 [1.3.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ganggas95/absensi-sekolah/releases/tag/v1.1.0

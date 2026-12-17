@@ -517,3 +517,25 @@ CREATE INDEX ix_report_card_extracurriculars_extracurricular_id
 -- Backfill: distinct historical names become master rows per academic year,
 -- then report-card rows are linked. report_card_extracurriculars.name remains
 -- a snapshot so historical prints survive master-data edits.
+
+## Penilaian terpadu (migrasi 0025)
+
+Detail aturan dan rumus ada di [penilaian-terpadu.md](penilaian-terpadu.md).
+
+- `academic_terms`: satu baris per `(academic_year_id, semester)` dengan `start_date`/`end_date`. Tanggal tidak boleh tumpang tindih dengan periode lain. Absensi dan nilai harian di luar rentang tidak ikut dihitung.
+- `assessment_schemes`: versi komposisi per `term_id`. Menyimpan centang dan bobot Harian/Mid/UAS/Absensi, ambang capaian dasbor, dan ambang kehadiran. Versi lama tetap dapat dibaca; versi aktif adalah sumber perhitungan untuk rapor DRAFT.
+- `assessment_scores`: nilai Mid Semester atau Ujian Semester, unik per `(term_id, subject_id, student_id, component)`. Nilai Pengetahuan dan Keterampilan keduanya nullable dengan rentang 0–100.
+- `session_daily_grades`: nilai harian unik per `(session_id, student_id)`, dengan dua nilai nullable. Baris dihapus saat kedua nilai dikosongkan.
+- `attendance_sessions.material`, `material_updated_by`, `material_updated_at`: catatan pembelajaran per sesi.
+- `report_card_subjects.assessment_scheme_id` dan `grade_breakdown`: snapshot versi dan rincian komponen yang dipakai saat rapor difinalisasi. Rapor FINAL tidak dihitung ulang.
+
+Nilai rapor tidak lagi hanya bergantung pada input manual ketika skema aktif. Server menghitung:
+
+```text
+P = weighted(Harian P, Mid P, UAS P)
+K = weighted(Harian K, Mid K, UAS K)
+Akademik = mean(P, K)
+Semester = weighted(Akademik, Absensi)
+```
+
+Rincian sumber, bobot, jumlah catatan, komponen hilang, dan hasil disimpan di `grade_breakdown` agar nilai dapat diaudit. `assessment_scores` dan `session_daily_grades` sengaja tidak menyimpan nilai akhir; perubahan sumber akan dihitung ulang untuk rapor DRAFT, sedangkan FINAL tetap memakai snapshot.

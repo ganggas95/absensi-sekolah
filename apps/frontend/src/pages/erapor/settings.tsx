@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Save } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
@@ -288,6 +289,15 @@ export default function ERaporSettingsPage() {
       description="Atur kertas, margin, dan mode rapor untuk satu tahun ajaran. Perubahan diterapkan ke semua rapor DRAFT pada tahun tersebut."
     >
       <div className="erapor-page">
+        <section className="panel erapor-settings-link-panel">
+          <p className="muted">
+            Sumber Nilai Harian, Mid/UAS, dan Absensi diatur terpisah agar perubahan
+            komposisi tidak mengubah kertas atau mode rapor.
+          </p>
+          <Link href="/erapor/assessment" className="button-with-icon">
+            Buka Komposisi Nilai
+          </Link>
+        </section>
         <section className="panel">
           <div className="panel-heading">
             <div>

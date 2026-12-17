@@ -235,6 +235,7 @@ export default function ERaporInputPage() {
   const matrixReady = Boolean(
     currentKey && subjectReady && grades.isSuccess && loadedKey === currentKey,
   );
+  const formulaActive = Boolean(matrixReady && grades.data?.formula_active);
   const activeDraft = matrixReady && draft?.key === currentKey ? draft : null;
   const rows = activeDraft?.rows || [];
   const kkmInput = activeDraft?.kkmInput ?? "";
@@ -415,7 +416,7 @@ export default function ERaporInputPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (save.isPending) return;
+    if (save.isPending || formulaActive) return;
     if (!academicYearId || !rombelId || !subjectId) {
       setToast({
         title: "Pilih konteks",
@@ -589,7 +590,7 @@ export default function ERaporInputPage() {
                     max={100}
                     step="0.01"
                     value={kkmInput}
-                    disabled={!activeDraft || save.isPending}
+                    disabled={!activeDraft || save.isPending || formulaActive}
                     onChange={(event) => updateKkmInput(event.target.value)}
                   />
                 </label>
@@ -604,7 +605,7 @@ export default function ERaporInputPage() {
                     inputMode="decimal"
                     placeholder="Contoh: 13,3"
                     value={intervalInput}
-                    disabled={!activeDraft || save.isPending}
+                    disabled={!activeDraft || save.isPending || formulaActive}
                     onChange={(event) => updateIntervalInput(event.target.value)}
                   />
                 </label>
@@ -643,6 +644,12 @@ export default function ERaporInputPage() {
               {selectedRombel.name} · {selectedSubject.name}
             </p>
           )}
+          {formulaActive && (
+            <p className="erapor-formula-banner" role="status">
+              Nilai periode ini dihitung dari komponen (versi skema {grades.data?.scheme_version}). Input langsung dinonaktifkan. Periksa atau ubah{" "}
+              <Link href="/erapor/ujian">Nilai Ujian</Link>, nilai harian di sesi absensi, dan kehadiran.
+            </p>
+          )}
           <div className="erapor-context-footer">
             {overview.data && (
               <div className="erapor-progress">
@@ -655,7 +662,7 @@ export default function ERaporInputPage() {
             <button
               type="submit"
               className="button-with-icon erapor-context-save"
-              disabled={!matrixReady || !activeDraft || save.isPending}
+              disabled={!matrixReady || !activeDraft || formulaActive || save.isPending}
               title="Simpan nilai dan hitung ulang predikat siswa"
             >
               <Save size={16} aria-hidden="true" />
@@ -715,10 +722,10 @@ export default function ERaporInputPage() {
             <button
               type="submit"
               className="button-with-icon"
-              disabled={!matrixReady || !activeDraft || save.isPending}
+              disabled={!matrixReady || !activeDraft || formulaActive || save.isPending}
             >
               <Save size={16} aria-hidden="true" />
-              {save.isPending ? "Menyimpan..." : "Simpan Nilai"}
+              {save.isPending ? "Menyimpan..." : formulaActive ? "Nilai Terkunci" : "Simpan Nilai"}
             </button>
             {showGradeInterval && (
               <GradeIntervalLegend
@@ -811,7 +818,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.finalInput}
-                              disabled={save.isPending}
+                              disabled={save.isPending || formulaActive}
                               onChange={(event) =>
                                 updateRow(row.student_id, "finalInput", event.target.value)
                               }
@@ -842,7 +849,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.knowledge}
-                              disabled={save.isPending}
+                              disabled={save.isPending || formulaActive}
                               onChange={(event) =>
                                 updateRow(row.student_id, "knowledge", event.target.value)
                               }
@@ -856,7 +863,7 @@ export default function ERaporInputPage() {
                               max={100}
                               step="0.01"
                               value={row.skills}
-                              disabled={save.isPending}
+                              disabled={save.isPending || formulaActive}
                               onChange={(event) =>
                                 updateRow(row.student_id, "skills", event.target.value)
                               }
@@ -870,7 +877,7 @@ export default function ERaporInputPage() {
                         <input
                           aria-label={`Deskripsi ${row.full_name}`}
                           value={row.description}
-                          disabled={save.isPending}
+                          disabled={save.isPending || formulaActive}
                           onChange={(event) =>
                             updateRow(row.student_id, "description", event.target.value)
                           }

@@ -24,6 +24,28 @@ export type AttendanceSession = {
   closed_by?: string | null;
   closed_at?: string | null;
   is_open: boolean;
+  material?: string | null;
+  material_updated_by_name?: string | null;
+  material_updated_at?: string | null;
+};
+
+export type SessionDailyGradeStudent = {
+  student_id: string;
+  full_name: string;
+  nisn: string | null;
+  knowledge_score: number | null;
+  skills_score: number | null;
+  card_status: "DRAFT" | "FINAL" | null;
+  grade_locked: boolean;
+};
+
+export type SessionDailyGrades = {
+  session_id: string;
+  subject_id: string;
+  subject_name: string;
+  is_open: boolean;
+  can_edit: boolean;
+  students: SessionDailyGradeStudent[];
 };
 
 export type AttendanceConfig = {
