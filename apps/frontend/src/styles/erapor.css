@@ -1321,3 +1321,343 @@
     font-size: 10px;
     font-weight: 600;
 }
+
+/* Assessment composition, exam input, and academic dashboard */
+.assessment-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.assessment-grid label,
+.assessment-term-select,
+.exam-toolbar label,
+.assessment-thresholds label,
+.dashboard-filter-form label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.assessment-grid input,
+.assessment-grid select,
+.assessment-term-select select,
+.assessment-form input,
+.assessment-form select,
+.exam-toolbar select,
+.dashboard-filter-form select {
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.assessment-term-select {
+    min-width: min(100%, 360px);
+}
+
+.assessment-form {
+    display: grid;
+    gap: 16px;
+}
+
+.assessment-source-list {
+    display: grid;
+    gap: 10px;
+}
+
+.assessment-source {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px 110px;
+    gap: 14px;
+    align-items: center;
+    padding: 13px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+}
+
+.assessment-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.assessment-check input {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    margin-top: 2px;
+}
+
+.assessment-check span {
+    display: grid;
+    gap: 5px;
+}
+
+.assessment-check small {
+    color: var(--muted);
+    font-weight: 400;
+    line-height: 1.45;
+}
+
+.assessment-weight {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.assessment-effective {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
+}
+
+.assessment-thresholds {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 4px;
+}
+
+.assessment-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.assessment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.exam-toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(260px, auto);
+    gap: 12px;
+    align-items: end;
+}
+
+.exam-component-switch {
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--surface);
+}
+
+.exam-component-switch .session-tab {
+    flex: 1;
+}
+
+.erapor-grade-table small {
+    display: block;
+    margin-top: 3px;
+}
+
+.dashboard-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.dashboard-toolbar h3 {
+    margin: 2px 0 8px;
+}
+
+.dashboard-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+}
+
+.dashboard-note p {
+    margin: 0;
+}
+
+.dashboard-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.completion-cell {
+    display: grid;
+    gap: 5px;
+    min-width: 120px;
+}
+
+.completion-bar {
+    display: block;
+    height: 6px;
+    border-radius: 99px;
+    background: #e8eefc;
+    overflow: hidden;
+}
+
+.completion-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--blue);
+}
+
+.student-insight-list {
+    display: grid;
+    gap: 8px;
+}
+
+.student-insight-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.student-insight-row:last-child {
+    border-bottom: 0;
+}
+
+.student-insight-row > div:first-child {
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+}
+
+.student-insight-row > div:first-child span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.student-score-pair {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.student-score-pair span {
+    padding: 4px 7px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.student-score-pair.good span {
+    background: #e7f6ee;
+    color: #16724a;
+}
+
+.student-score-pair.attention span {
+    background: #fff1e2;
+    color: #89510a;
+}
+
+.dashboard-filter-form {
+    display: grid;
+    gap: 13px;
+}
+
+.dashboard-filter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+}
+
+@media (max-width: 900px) {
+    .assessment-grid,
+    .exam-toolbar,
+    .assessment-thresholds {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-columns {
+        grid-template-columns: 1fr;
+    }
+
+    .assessment-grid > button,
+    .exam-component-switch {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 620px) {
+    .assessment-grid,
+    .exam-toolbar,
+    .assessment-thresholds {
+        grid-template-columns: 1fr;
+    }
+
+    .assessment-source {
+        grid-template-columns: 1fr 90px;
+    }
+
+    .assessment-effective {
+        grid-column: 1 / -1;
+        text-align: left;
+    }
+}
+
+.erapor-formula-banner {
+    margin: 10px 0 0;
+    padding: 11px 13px;
+    border: 1px solid #cddaf8;
+    border-radius: 9px;
+    background: #eef3ff;
+    color: #28437f;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.erapor-formula-banner a {
+    color: #1d43ae;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.erapor-settings-link-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.erapor-settings-link-panel p {
+    margin: 0;
+    flex: 1 1 320px;
+}
+
+.assessment-impact {
+    display: grid;
+    gap: 5px;
+    padding: 12px 14px;
+    border: 1px solid #cddaf8;
+    border-radius: 10px;
+    background: #f3f7ff;
+    color: #28437f;
+    font-size: 12px;
+}
+
+.assessment-impact small {
+    color: inherit;
+    opacity: 0.85;
+}

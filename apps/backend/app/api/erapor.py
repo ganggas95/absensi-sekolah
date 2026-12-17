@@ -81,6 +81,7 @@ from app.services.report_cards import (
     get_expected_subjects,
     get_graded_subject_ids,
     homeroom_details,
+    predicate_for,
     resolve_headmaster_name,
     resolve_report_extracurriculars,
     serialize_card_summary,
@@ -92,6 +93,13 @@ from app.services.report_cards import (
     update_card_subjects,
 )
 from app.services.report_paper import ReportPaper
+from app.services.assessment_grading import (
+    active_scheme,
+    calculate_for_student_subject,
+    find_term,
+    load_component_context,
+    sync_card_for_active_scheme,
+)
 from app.services.erapor_settings import (
     apply_paper_settings,
     apply_settings,
@@ -705,6 +713,11 @@ def overview(
             ReportCard.academic_year_id == academic_year_id,
             ReportCard.semester == semester,
             ReportCard.rombel_id == rombel_id,
+            or_(
+                ReportCardSubject.knowledge_score.is_not(None),
+                ReportCardSubject.skills_score.is_not(None),
+                ReportCardSubject.final_score.is_not(None),
+            ),
         )
         .scalar()
         or 0
@@ -833,10 +846,45 @@ def grade_matrix(
             break
     if matrix_interval_length is None and subject.default_interval_length is not None:
         matrix_interval_length = float(subject.default_interval_length)
+    term = find_term(db, academic_year_id, semester)
+    scheme = active_scheme(db, term)
+    context = (
+        load_component_context(
+            db,
+            term,
+            student_ids=[student.id for student in students],
+            subject_ids=[subject.id],
+        )
+        if term is not None and scheme is not None
+        else None
+    )
     rows = []
     for student in students:
         card = cards.get(student.id)
         grade = _entry_row(card, subject.id) if card else None
+        if scheme is not None and not (card and card.status == ReportStatus.FINAL):
+            result = calculate_for_student_subject(
+                context, scheme, student.id, subject.id
+            )
+            rows.append(
+                GradeMatrixStudent(
+                    student_id=student.id,
+                    full_name=student.full_name,
+                    nisn=student.nisn,
+                    card_id=card.id if card else None,
+                    status=card.status if card else None,
+                    knowledge_score=result["knowledge"],
+                    skills_score=result["skills"],
+                    final_score=result["final"],
+                    predicate=predicate_for(
+                        result["final"], matrix_kkm, matrix_interval_length
+                    ),
+                    description=grade.description if grade else None,
+                    missing_sources=result["missing"],
+                    grade_breakdown=result,
+                )
+            )
+            continue
         rows.append(
             GradeMatrixStudent(
                 student_id=student.id,
@@ -871,6 +919,8 @@ def grade_matrix(
         subject_name=subject.name,
         kkm=matrix_kkm,
         interval_length=matrix_interval_length,
+        formula_active=scheme is not None,
+        scheme_version=scheme.version if scheme else None,
         students=rows,
     )
 
@@ -882,6 +932,17 @@ def save_grades(
     db: Session = Depends(get_db),
 ):
     _validate_context(db, payload.academic_year_id, payload.rombel_id)
+    scheme = active_scheme(
+        db, find_term(db, payload.academic_year_id, payload.semester)
+    )
+    if scheme is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Nilai semester periode ini dihitung dari komponen. "
+                "Ubah nilai harian, Mid/UAS, atau absensi, bukan nilai akhir langsung."
+            ),
+        )
     scope = resolve_erapor_scope(db, current)
     require_subject_access(
         scope, payload.academic_year_id, payload.rombel_id, payload.subject_id
@@ -1019,7 +1080,7 @@ def list_cards(
     q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=100),
-    _: User = Depends(require_admin),
+    current: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     year = db.get(AcademicYear, academic_year_id)
@@ -1054,6 +1115,9 @@ def list_cards(
         .limit(limit)
         .all()
     )
+    for card in cards:
+        sync_card_for_active_scheme(db, card, current)
+    db.commit()
     return PaginatedResponse[ReportCardSummary](
         items=[ReportCardSummary(**serialize_card_summary(card)) for card in cards],
         total=total,
@@ -1067,7 +1131,7 @@ def list_rapor_students(
     academic_year_id: UUID,
     semester: Semester,
     rombel_id: UUID,
-    _: User = Depends(require_admin),
+    current: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     _validate_context(db, academic_year_id, rombel_id)
@@ -1090,6 +1154,9 @@ def list_rapor_students(
             )
             .all()
         )
+        for card in cards:
+            sync_card_for_active_scheme(db, card, current)
+        db.commit()
         cards_by_student = {card.student_id: card for card in cards}
     expected_subjects = get_expected_subjects(db, academic_year_id, rombel_id)
     rows = []
@@ -1192,11 +1259,13 @@ def get_report_card(
     student_id: UUID,
     academic_year_id: UUID,
     semester: Semester,
-    _: User = Depends(require_admin),
+    current: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     card = _card_or_404(db, student_id, academic_year_id, semester)
+    sync_card_for_active_scheme(db, card, current)
     sync_card_extracurriculars(db, card)
+    db.commit()
     return _report_card_out(db, card)
 
 
@@ -1291,6 +1360,7 @@ def save_report_card(
         update_card_extracurriculars(db, card, payload.extracurriculars, current)
     if payload.subjects is not None:
         update_card_subjects(db, card, payload.subjects, current)
+    sync_card_for_active_scheme(db, card, current)
     sync_card_extracurriculars(db, card)
     card.updated_by = current.id
     card.updated_at = datetime.now(timezone.utc)
@@ -1494,8 +1564,10 @@ def export_report_card(
         _require_homeroom_access(current, target_rombel)
     if card is None:
         raise HTTPException(status_code=404, detail="Rapor siswa belum dibuat")
+    sync_card_for_active_scheme(db, card, current)
     sync_card_extracurriculars(db, card)
     sync_card_parent_name(db, card)
+    db.commit()
     branding = get_school_branding(db)
     rank_info = class_rank_map(db, card.academic_year_id, card.semester, card.rombel_id)
     pdf = create_report_card_pdf(
@@ -1536,8 +1608,10 @@ def export_report_cards(
     if not cards:
         raise HTTPException(status_code=422, detail="Tidak ada rapor untuk dicetak")
     for card in cards:
+        sync_card_for_active_scheme(db, card, _)
         sync_card_extracurriculars(db, card)
         sync_card_parent_name(db, card)
+    db.commit()
     if len(cards) > limit:
         raise HTTPException(
             status_code=422,

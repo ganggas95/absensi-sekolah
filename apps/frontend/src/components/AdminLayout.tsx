@@ -105,10 +105,13 @@ const adminNav: NavEntry[] = [
     },
     {
         label: "E-Rapor", icon: FileText, children: [
+            {label: "Dasbor Akademik", href: "/erapor/dashboard", icon: LayoutDashboard},
             {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Nilai Ujian", href: "/erapor/ujian", icon: ClipboardList},
             {label: "Nilai Ekskul", href: "/ekskul/grades", icon: Trophy},
             {label: "Rekap Wali Kelas", href: "/erapor/wali-kelas", icon: ClipboardList},
             {label: "Rapor Siswa", href: "/erapor/rapor", icon: FileText},
+            {label: "Komposisi Nilai", href: "/erapor/assessment", icon: Settings},
             {label: "Pengaturan E-Rapor", href: "/erapor/settings", icon: Settings},
         ]
     },
@@ -131,7 +134,9 @@ const teacherNav: NavEntry[] = [
     },
     {
         label: "E-Rapor", icon: FileText, children: [
+            {label: "Dasbor Akademik", href: "/erapor/dashboard", icon: LayoutDashboard},
             {label: "Input Nilai", href: "/erapor", icon: ClipboardList},
+            {label: "Nilai Ujian", href: "/erapor/ujian", icon: ClipboardList},
             {label: "Rekap Wali Kelas", href: "/erapor/wali-kelas", icon: ClipboardList},
         ]
     },

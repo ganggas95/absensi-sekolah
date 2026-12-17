@@ -66,6 +66,11 @@ class Semester(str, enum.Enum):
     GENAP = "GENAP"
 
 
+class AssessmentComponent(str, enum.Enum):
+    MID_SEMESTER = "MID_SEMESTER"
+    SEMESTER = "SEMESTER"
+
+
 class ReportStatus(str, enum.Enum):
     DRAFT = "DRAFT"
     FINAL = "FINAL"
@@ -428,11 +433,55 @@ class AttendanceSession(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    material: Mapped[str | None] = mapped_column(Text)
+    material_updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    material_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     schedule: Mapped[ScheduleEvent] = relationship()
 
     @property
     def is_open(self) -> bool:
         return self.closed_at is None
+
+
+class SessionDailyGrade(Base):
+    """Optional knowledge/skill grades recorded while a KBM session is open."""
+
+    __tablename__ = "session_daily_grades"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id", "student_id", name="uq_session_daily_grade_session_student"
+        ),
+        CheckConstraint(
+            "knowledge_score IS NULL OR (knowledge_score >= 0 AND knowledge_score <= 100)",
+            name="ck_session_daily_grades_knowledge_range",
+        ),
+        CheckConstraint(
+            "skills_score IS NULL OR (skills_score >= 0 AND skills_score <= 100)",
+            name="ck_session_daily_grades_skills_range",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("attendance_sessions.id", ondelete="CASCADE"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    knowledge_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    skills_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class DailyAttendance(Base):
@@ -834,6 +883,146 @@ class ReportCard(Base):
         return round(sum(scores) / len(scores), 2) if scores else None
 
 
+class AcademicTerm(Base):
+    """A semester with explicit date boundaries for grading aggregation."""
+
+    __tablename__ = "academic_terms"
+    __table_args__ = (
+        UniqueConstraint(
+            "academic_year_id", "semester", name="uq_academic_term_year_semester"
+        ),
+        CheckConstraint("end_date >= start_date", name="ck_academic_terms_dates"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_years.id", ondelete="CASCADE"), index=True
+    )
+    semester: Mapped[Semester] = mapped_column(Enum(Semester, name="semester"))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    academic_year: Mapped[AcademicYear] = relationship()
+
+
+class AssessmentScheme(Base):
+    """Versioned source composition used to derive report-card grades."""
+
+    __tablename__ = "assessment_schemes"
+    __table_args__ = (
+        UniqueConstraint("term_id", "version", name="uq_assessment_scheme_version"),
+        CheckConstraint("version > 0", name="ck_assessment_scheme_version_positive"),
+        CheckConstraint(
+            "daily_weight BETWEEN 0 AND 100 AND mid_weight BETWEEN 0 AND 100 "
+            "AND exam_weight BETWEEN 0 AND 100 AND attendance_weight BETWEEN 0 AND 100",
+            name="ck_assessment_scheme_weights_range",
+        ),
+        CheckConstraint(
+            "good_threshold BETWEEN 0 AND 100 "
+            "AND attention_threshold BETWEEN 0 AND 100 "
+            "AND good_threshold > attention_threshold",
+            name="ck_assessment_scheme_thresholds",
+        ),
+        CheckConstraint(
+            "alpha_threshold >= 0 AND late_threshold >= 0 AND truancy_threshold >= 0",
+            name="ck_assessment_scheme_attendance_thresholds",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    term_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_terms.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    include_daily: Mapped[bool] = mapped_column(Boolean, default=True)
+    daily_weight: Mapped[int] = mapped_column(Integer, default=30)
+    include_mid: Mapped[bool] = mapped_column(Boolean, default=True)
+    mid_weight: Mapped[int] = mapped_column(Integer, default=20)
+    include_exam: Mapped[bool] = mapped_column(Boolean, default=True)
+    exam_weight: Mapped[int] = mapped_column(Integer, default=40)
+    include_attendance: Mapped[bool] = mapped_column(Boolean, default=True)
+    attendance_weight: Mapped[int] = mapped_column(Integer, default=10)
+    good_threshold: Mapped[float] = mapped_column(
+        Numeric(5, 2), default=85, server_default="85"
+    )
+    attention_threshold: Mapped[float] = mapped_column(
+        Numeric(5, 2), default=75, server_default="75"
+    )
+    alpha_threshold: Mapped[int] = mapped_column(
+        Integer, default=3, server_default="3"
+    )
+    late_threshold: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    truancy_threshold: Mapped[int] = mapped_column(
+        Integer, default=2, server_default="2"
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    term: Mapped[AcademicTerm] = relationship()
+
+
+class AssessmentScore(Base):
+    """Teacher-entered Mid Semester or Ujian Semester component."""
+
+    __tablename__ = "assessment_scores"
+    __table_args__ = (
+        UniqueConstraint(
+            "term_id",
+            "subject_id",
+            "student_id",
+            "component",
+            name="uq_assessment_score_term_subject_student_component",
+        ),
+        CheckConstraint(
+            "component IN ('MID_SEMESTER', 'SEMESTER')",
+            name="ck_assessment_score_component",
+        ),
+        CheckConstraint(
+            "knowledge_score IS NULL OR (knowledge_score >= 0 AND knowledge_score <= 100)",
+            name="ck_assessment_score_knowledge_range",
+        ),
+        CheckConstraint(
+            "skills_score IS NULL OR (skills_score >= 0 AND skills_score <= 100)",
+            name="ck_assessment_score_skills_range",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    term_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("academic_terms.id", ondelete="CASCADE"), index=True
+    )
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("subjects.id", ondelete="RESTRICT"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), index=True
+    )
+    component: Mapped[str] = mapped_column(String(20))
+    knowledge_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    skills_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class ReportCardSubject(Base):
     __tablename__ = "report_card_subjects"
     __table_args__ = (
@@ -864,6 +1053,10 @@ class ReportCardSubject(Base):
     final_score: Mapped[float | None] = mapped_column(Numeric(5, 2))
     predicate: Mapped[str | None] = mapped_column(String(2))
     description: Mapped[str | None] = mapped_column(Text)
+    assessment_scheme_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assessment_schemes.id", ondelete="SET NULL"), index=True
+    )
+    grade_breakdown: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

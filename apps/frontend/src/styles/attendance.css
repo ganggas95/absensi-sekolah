@@ -370,3 +370,129 @@
         width: 100%;
     }
 }
+
+.session-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--surface);
+}
+
+.session-tab {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.session-tab:hover {
+    color: var(--text);
+    background: #f3f6fc;
+}
+
+.session-tab-active {
+    background: var(--blue);
+    color: white;
+}
+
+.session-tab-active:hover {
+    background: var(--blue-hover);
+    color: white;
+}
+
+.session-panel {
+    display: grid;
+    gap: 14px;
+}
+
+.session-panel h3 {
+    margin: 0;
+}
+
+.session-field {
+    display: grid;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.session-field textarea {
+    min-height: 160px;
+    resize: vertical;
+    line-height: 1.55;
+}
+
+.session-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.daily-grade-list {
+    display: grid;
+    gap: 10px;
+}
+
+.daily-grade-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 150px) minmax(110px, 150px);
+    gap: 12px;
+    align-items: end;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--surface);
+}
+
+.daily-grade-student {
+    min-width: 0;
+    display: grid;
+    gap: 4px;
+    align-self: center;
+}
+
+.daily-grade-student strong {
+    overflow-wrap: anywhere;
+}
+
+.daily-grade-student span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.daily-grade-row label {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.daily-grade-row input {
+    min-height: 44px;
+    min-width: 0;
+}
+
+.input-error {
+    border-color: #c43d3d !important;
+}
+
+@media (max-width: 640px) {
+    .daily-grade-row {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .daily-grade-student {
+        grid-column: 1 / -1;
+    }
+}

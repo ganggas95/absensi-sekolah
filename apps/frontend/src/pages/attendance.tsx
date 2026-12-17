@@ -6,6 +6,8 @@ import AdminLayout from "../components/AdminLayout";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
 import ScheduleTimeWarning from "../components/ScheduleTimeWarning";
 import Toast, { ToastVariant } from "../components/Toast";
+import SessionDailyGradesPanel from "../components/attendance/SessionDailyGradesPanel";
+import SessionMaterialPanel from "../components/attendance/SessionMaterialPanel";
 import { api } from "../services/api";
 import type { AttendanceSession, DailyAttendance, Rombel, ScheduleEvent, Student } from "../types";
 
@@ -27,6 +29,7 @@ export default function Attendance() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerMessage, setScannerMessage] = useState("");
   const [toast, setToast] = useState<{ title: string; message: string; variant: ToastVariant } | null>(null);
+  const [activeTab, setActiveTab] = useState<"attendance" | "material" | "grades">("attendance");
 
   const schedules = useQuery<ScheduleEvent[]>({
     queryKey: ["daily-attendance-schedules"],
@@ -185,6 +188,7 @@ export default function Attendance() {
                     aria-pressed={selected}
                     onClick={() => {
                       setScheduleId(schedule.id);
+                      setActiveTab("attendance");
                       setScannerOpen(false);
                       setQ("");
                       setNisn("");
@@ -224,10 +228,43 @@ export default function Attendance() {
               )}
             </div>
           )}
+          {session && (
+            <div className="session-tabs" role="tablist" aria-label="Bagian sesi absensi">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "attendance"}
+                className={activeTab === "attendance" ? "session-tab session-tab-active" : "session-tab"}
+                onClick={() => setActiveTab("attendance")}
+              >
+                Absensi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "material"}
+                className={activeTab === "material" ? "session-tab session-tab-active" : "session-tab"}
+                onClick={() => setActiveTab("material")}
+              >
+                Pembahasan / Materi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "grades"}
+                className={activeTab === "grades" ? "session-tab session-tab-active" : "session-tab"}
+                onClick={() => setActiveTab("grades")}
+              >
+                Nilai Harian
+              </button>
+            </div>
+          )}
           {schedules.isLoading && <p className="muted">Memuat jadwal hari ini...</p>}
           {schedules.isError && <p className="error">Jadwal absensi gagal dimuat.</p>}
           {!schedules.isLoading && schedules.data?.length === 0 && <p className="muted">Tidak ada jadwal aktif hari ini untuk akun Anda.</p>}
         </section>
+        {activeTab === "attendance" && (
+          <>
         <form className="scan-card flex flex-col gap-3 md:flex-row md:items-center" onSubmit={submit}>
           <div className="scan-icon"><CheckCircle2 size={24} /></div>
           <div className="scan-copy">
@@ -325,6 +362,18 @@ export default function Attendance() {
             ) : <p className="muted">Belum ada catatan pada sesi ini.</p>}
           </div>
         </div>
+          </>
+        )}
+        {session && (
+          <>
+            <div style={{ display: activeTab === "material" ? undefined : "none" }}>
+              <SessionMaterialPanel session={session} />
+            </div>
+            <div style={{ display: activeTab === "grades" ? undefined : "none" }}>
+              <SessionDailyGradesPanel session={session} />
+            </div>
+          </>
+        )}
       </div>
       <BarcodeScannerModal open={scannerOpen} busy={record.isPending} message={scannerMessage} onClose={closeScanner} onScan={scan} />
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
